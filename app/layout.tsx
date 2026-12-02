@@ -1,8 +1,9 @@
 import './globals.css';
 import SiteHeader from './components/site-header';
 import SiteFooter from './components/site-footer';
+import VisitorTracker from './components/visitor-tracker';
 export const metadata = { title: 'Audio Twin — find the person behind the card', description: 'Spotify showed you your Audio Twin. Now find the person behind the card.', openGraph: { title: 'Audio Twin', description: 'Spotify showed you your Audio Twin. Now find the person behind the card.', type: 'website' }, twitter: { card: 'summary_large_image' } };
 export const viewport = { themeColor: '#080808', viewportFit: 'cover' as const };
 export default function L({ children }: { children: React.ReactNode }) {
-  return <html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1" /></head><body><SiteHeader />{children}<SiteFooter /></body></html>;
+  return <html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1" /></head><body><VisitorTracker /><SiteHeader />{children}<SiteFooter /></body></html>;
 }

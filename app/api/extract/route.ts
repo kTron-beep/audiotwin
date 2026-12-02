@@ -40,6 +40,7 @@ export async function POST(req: Request) {
       headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY, 'Api-Revision': '2026-05-20', 'content-type': 'application/json' },
       body: JSON.stringify({
         model,
+        store: false,
         input: [
           { type: 'text', text: PROMPT },
           { type: 'image', data: Buffer.from(buf).toString('base64'), mime_type: mimeType },
@@ -48,15 +49,26 @@ export async function POST(req: Request) {
       }),
     });
     if (!response.ok) {
-      console.error('Gemini extraction status', response.status);
-      return NextResponse.json({ error: response.status === 401 || response.status === 403 ? 'Gemini could not authenticate. Check the GEMINI_API_KEY in your server settings.' : 'Gemini could not read that screenshot. Try a clearer image or enter the card details manually.' }, { status: 502 });
+      const errorBody = await response.json().catch(() => null);
+      const providerMessage = typeof errorBody?.error?.message === 'string' ? errorBody.error.message.slice(0, 400) : 'No provider detail returned';
+      console.error('Gemini extraction request rejected', { status: response.status, message: providerMessage });
+      if (response.status === 401 || response.status === 403) {
+        return NextResponse.json({ error: 'Gemini could not authenticate. Check the GEMINI_API_KEY in your server settings, or enter the twin card details manually below.' }, { status: 502 });
+      }
+      if (response.status === 429) {
+        return NextResponse.json({ error: 'Gemini has reached its current request limit. Enter the twin card details manually below, or try the screenshot again later.' }, { status: 503 });
+      }
+      if (response.status >= 500) {
+        return NextResponse.json({ error: 'Gemini is temporarily unavailable. Enter the twin card details manually below, or try again later.' }, { status: 503 });
+      }
+      return NextResponse.json({ error: 'Gemini could not process the screenshot. Your twin card fields are ready below for manual entry.' }, { status: 502 });
     }
     const result = await response.json();
     p = JSON.parse(result.output_text ?? '');
     if (!p || typeof p !== 'object' || Array.isArray(p)) throw new Error('Invalid extraction response');
   } catch (e) {
     console.error('Gemini extraction failed', (e as Error).message);
-    return NextResponse.json({ error: 'We could not read that screenshot. Try a clearer image or enter the card details manually.' }, { status: 502 });
+    return NextResponse.json({ error: 'Gemini could not return the twin-card details this time. Type them into the fields below; the screenshot is optional.' }, { status: 502 });
   }
 
   const card = {
@@ -65,9 +77,10 @@ export async function POST(req: Request) {
     zodiac: normZodiac(p.zodiac),
     listening: normListening(p.listening),
   };
+  const needsManualReview = !card.country || card.age === null;
   const confidence = Math.min(1, Math.max(0, Number(p.confidence) || 0));
   const path = `${randomUUID()}.${ext}`;
   const up = await db().storage.from(BUCKET).upload(path, buf, { contentType: mimeType });
   if (up.error) { console.error('image upload', up.error.message); return NextResponse.json({ error: 'The card was read, but the image could not be saved. Please try again or continue without the image.' }, { status: 500 }); }
-  return NextResponse.json({ path, card, confidence });
+  return NextResponse.json({ path, card, confidence, needsManualReview });
 }

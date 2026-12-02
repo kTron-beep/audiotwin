@@ -4,11 +4,11 @@ import Link from 'next/link';
 import { countries } from '@/lib/util';
 
 type Card = { country: string; age: string; zodiac: string; listening: string };
-type Entry = { card: Card; country: string; birthYear: string; email: string; instagram: string; tiktok: string; snapchat: string; x: string };
+type Entry = { card: Card; country: string; birthYear: string; ownZodiac: string; ownListening: string; email: string; instagram: string; tiktok: string; snapchat: string; x: string };
 const emptyCard: Card = { country: '', age: '', zodiac: '', listening: '' };
-const emptyEntry: Entry = { card: emptyCard, country: '', birthYear: '', email: '', instagram: '', tiktok: '', snapchat: '', x: '' };
+const emptyEntry: Entry = { card: emptyCard, country: '', birthYear: '', ownZodiac: '', ownListening: '', email: '', instagram: '', tiktok: '', snapchat: '', x: '' };
 const zodiacSigns = ['Aries','Taurus','Gemini','Cancer','Leo','Virgo','Libra','Scorpio','Sagittarius','Capricorn','Aquarius','Pisces'];
-const listeningTimes = ['Early morning','Morning','Afternoon','Evening','Late night'];
+const listeningTimes = ['Early morning','Morning','Afternoon','Early evening','Evening','Late night','Late nights'];
 
 export default function Find() {
   const [step, setStep] = useState(1);
@@ -34,6 +34,7 @@ export default function Find() {
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { setErr(j.error ?? 'We could not read that image. You can enter the card details below.'); return; }
       setPath(j.path); setF(old => ({ ...old, card: { country: j.card.country ?? '', age: j.card.age == null ? '' : String(j.card.age), zodiac: j.card.zodiac ?? '', listening: j.card.listening ?? '' } }));
+      if (j.needsManualReview) setErr('Gemini read only part of the card. Please fill in any blank twin-card fields below.');
     } catch { setErr('Upload failed. Check your connection and try again, or enter the card details below.'); }
     finally { setBusy(false); }
   }
@@ -52,39 +53,41 @@ export default function Find() {
   const validCard = Boolean(f.card.country && Number.isInteger(Number(f.card.age)) && Number(f.card.age) >= 10 && Number(f.card.age) <= 100);
   const validProfile = Boolean(f.country && Number.isInteger(Number(f.birthYear)) && Number(f.birthYear) >= new Date().getFullYear() - 100 && Number(f.birthYear) <= new Date().getFullYear() - 13);
   return <main className="page form-page">
-    <header className="form-head"><span className="page-label">Your search starts here</span><h1 style={{fontSize:'clamp(36px,5vw,52px)',marginTop:12}}>Let’s find your person.</h1><p className="lead" style={{margin:'0 auto'}}>A quick three step setup. Upload your card and Gemini will fill in its details for you.</p></header>
+      <header className="form-head"><span className="page-label">Your search starts here</span><h1 style={{fontSize:'clamp(36px,5vw,52px)',marginTop:12}}>Let’s find your person.</h1><p className="lead" style={{margin:'0 auto'}}>First add your twin’s card, then your own details. Gemini can read the card screenshot, or you can type it in yourself.</p></header>
     <div className="stepper" aria-label={`Step ${step} of 3`}>
-      {[['1','Your card'],['2','About you'],['3','Your socials']].map(([n,label],i)=><span key={n} style={{display:'contents'}}><span className={`step-chip ${step===i+1?'active':step>i+1?'done':''}`}><i>{step>i+1?'✓':n}</i>{label}</span>{i<2&&<span className="step-line"/>}</span>)}
+      {[['1',"Your twin’s card"],['2','Your details'],['3','Your socials']].map(([n,label],i)=><span key={n} style={{display:'contents'}}><span className={`step-chip ${step===i+1?'active':step>i+1?'done':''}`}><i>{step>i+1?'✓':n}</i>{label}</span>{i<2&&<span className="step-line"/>}</span>)}
     </div>
-    {err && <p className="form-error" role="alert" style={{marginBottom:16}}>{err}</p>}
+    {err && <p className="form-error" role="alert" style={{marginBottom:16}}>{err}{step===1&&<><br/><strong>You can continue: enter your twin’s country and age in the fields below. The screenshot is optional.</strong></>}</p>}
 
     {step===1 && <section className="form-panel">
-      <div className="panel-top"><h2>Upload your Audio Twin card</h2><p>Gemini can read the screenshot and fill in these fields. You can edit anything it gets wrong—or type the details in yourself.</p></div>
+      <span className="page-label">Step 1 · Your twin’s card</span><div className="panel-top" style={{marginTop:12}}><h2>Add the card for the twin you’re looking for.</h2><p>This is the other person’s Audio Twin card, not your own. Upload their screenshot for Gemini to read, or type these details in manually below.</p></div>
       <div className="form-note" style={{marginBottom:14}}>Google’s free Gemini API tier may use submitted content to improve Google products. If you’d rather not send a screenshot, skip the upload and enter the card details below.</div>
       <label className="check-row" style={{marginBottom:14}}><input type="checkbox" checked={imageConsent} onChange={e=>setImageConsent(e.target.checked)}/><span>I agree to send this screenshot to Google Gemini for card reading and to store it privately with my entry.</span></label>
-      <div className="upload-zone" role="button" tabIndex={0} aria-disabled={!imageConsent} aria-label="Choose your Audio Twin screenshot" onClick={e=>{if(!imageConsent){setErr('Agree to screenshot processing above to upload an image.');return;}if(e.target!==ref.current)ref.current?.click();}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(imageConsent)ref.current?.click();else setErr('Agree to screenshot processing above to upload an image.');}}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(imageConsent)void pick(e.dataTransfer.files[0]);else setErr('Agree to screenshot processing above to upload an image.');}}>
+      <div className="upload-zone" role="button" tabIndex={0} aria-disabled={!imageConsent} aria-label="Choose your twin’s Audio Twin screenshot" onClick={e=>{if(!imageConsent){setErr('Agree to screenshot processing above to upload an image.');return;}if(e.target!==ref.current)ref.current?.click();}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(imageConsent)ref.current?.click();else setErr('Agree to screenshot processing above to upload an image.');}}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(imageConsent)void pick(e.dataTransfer.files[0]);else setErr('Agree to screenshot processing above to upload an image.');}}>
         {preview ? <div><img className="upload-preview" src={preview} alt="Selected Audio Twin screenshot"/><p className="small" style={{marginTop:10}}>Click to choose a different screenshot</p></div> : <div><span className="upload-icon" aria-hidden="true">↑</span><b>Drop your Audio Twin screenshot here</b><p className="small" style={{margin:'5px 0 0'}}>JPG, PNG or WebP · max 4 MB · image optional</p></div>}
         <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e=>{const file=e.target.files?.[0];e.currentTarget.value='';void pick(file);}} />
       </div>
       <p className="field-hint" style={{marginTop:10}}>The screenshot is saved privately with your entry. <Link className="section-link" href="/privacy">Privacy details</Link>.</p>
       {busy && <p className="page-label pulse" role="status" style={{marginTop:16}}>Reading your card…</p>}
-      <div style={{marginTop:24}}><div className="panel-top"><h3>Card details {path && <span className="page-label" style={{marginLeft:8}}>Auto read · please check</span>}</h3><p>These details describe the person you’re looking for.</p></div>
+      <div style={{marginTop:24}}><div className="panel-top"><h3>Your twin’s card details {path && <span className="page-label" style={{marginLeft:8}}>Auto read · please check</span>}</h3><p>If you skipped the screenshot or Gemini missed a field, fill it in from the card here.</p></div>
         <div className="form-grid">
           <label className="field"><span>Twin’s country</span><select value={f.card.country} onChange={e=>setCard('country',e.target.value)}><option value="">Select a country</option>{countries.map(c=><option key={c}>{c}</option>)}</select></label>
           <label className="field"><span>Twin’s age</span><input inputMode="numeric" placeholder="24" value={f.card.age} onChange={e=>setCard('age',e.target.value)}/></label>
           <label className="field"><span>Zodiac sign <small>(optional)</small></span><select value={f.card.zodiac} onChange={e=>setCard('zodiac',e.target.value)}><option value="">Select a sign</option>{zodiacSigns.map(z=><option key={z}>{z}</option>)}</select></label>
           <label className="field"><span>Peak listening time <small>(optional)</small></span><select value={f.card.listening} onChange={e=>setCard('listening',e.target.value)}><option value="">Select a time</option>{listeningTimes.map(t=><option key={t}>{t}</option>)}</select></label>
         </div>
-        <label className="check-row"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/><span>I’ve checked these details against my Audio Twin card.</span></label>
+        <label className="check-row"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/><span>I’ve checked these details against my twin’s Audio Twin card.</span></label>
       </div>
       <div className="form-actions" style={{justifyContent:'flex-end'}}><button className="btn" disabled={!validCard||!confirmed||busy} onClick={()=>{setErr('');setStep(2);window.scrollTo({top:0,behavior:'smooth'});}}>Confirm card &amp; continue <span aria-hidden="true">→</span></button></div>
     </section>}
 
     {step===2 && <section className="form-panel">
-      <div className="panel-top"><h2>Now, tell us about yourself.</h2><p>We only ask for what’s needed to check whether your twin’s card matches you.</p></div>
+      <span className="page-label">Step 2 · Your details</span><div className="panel-top" style={{marginTop:12}}><h2>Now, add your side of the match card.</h2><p>These are your details. When a match is found, we’ll show them beside the twin card you entered in step 1.</p></div>
       <div className="form-grid">
         <label className="field"><span>Your country</span><select value={f.country} onChange={e=>set('country',e.target.value)}><option value="">Select a country</option>{countries.map(c=><option key={c}>{c}</option>)}</select></label>
         <label className="field"><span>Birth year</span><input inputMode="numeric" placeholder="2002" value={f.birthYear} onChange={e=>set('birthYear',e.target.value)}/><small className="field-hint">Used to check the age shown on a card. We don’t need your full date of birth.</small></label>
+        <label className="field"><span>Your zodiac sign <small>(optional)</small></span><select value={f.ownZodiac} onChange={e=>set('ownZodiac',e.target.value)}><option value="">Select a sign</option>{zodiacSigns.map(z=><option key={z}>{z}</option>)}</select></label>
+        <label className="field"><span>Your usual listening time <small>(optional)</small></span><select value={f.ownListening} onChange={e=>set('ownListening',e.target.value)}><option value="">Select a time</option>{listeningTimes.map(t=><option key={t}>{t}</option>)}</select></label>
       </div>
       <label className="field" style={{marginTop:18}}><span>Email me if you find my twin <small>(optional)</small></span><input type="email" autoComplete="email" maxLength={254} placeholder="you@example.com" value={f.email} onChange={e=>set('email',e.target.value)}/><small className="field-hint">Used only for a confirmed match notification. Your email is never shown to your twin.</small></label>
       <div className="form-note" style={{marginTop:18}}>No full name or street address is required. You can leave email blank and check your private status page.</div>

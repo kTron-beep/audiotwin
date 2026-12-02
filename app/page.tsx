@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import AudienceStats from './components/audience-stats';
 
 const questions = [
   ['What is an Audio Twin?', 'In Spotify Wrapped, an Audio Twin card describes another listener through details like country, age, zodiac sign, and peak listening time.'],
@@ -25,6 +26,8 @@ export default function Home() {
         </div>
       </div>
     </section>
+
+    <AudienceStats />
 
     <section id="how-it-works" className="page section">
       <div className="section-head"><span className="page-label">A little signal, a real connection</span><h2>Three steps to find your Audio Twin</h2><p className="lead">Your card gives us the clues. Matching only happens when both sides line up.</p></div>

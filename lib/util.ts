@@ -6,9 +6,15 @@ export const countries = [
 const key = (s: string) => s.toLowerCase().replace(/^the /, '').replace(/[^a-z]/g, '');
 const ALIAS: Record<string, string> = { usa: 'United States', us: 'United States', uk: 'United Kingdom', england: 'United Kingdom', uae: 'United Arab Emirates', thegambia: 'Gambia' };
 export function normCountry(s?: string | null): string | null {
-  if (!s) return null; const k = key(s);
-  if (ALIAS[k]) return ALIAS[k];
-  return countries.find(c => key(c) === k) ?? null;
+  if (!s) return null;
+  const candidates = [s, ...s.split(/[,·|]/).reverse()];
+  for (const candidate of candidates) {
+    const k = key(candidate);
+    if (ALIAS[k]) return ALIAS[k];
+    const country = countries.find(c => key(c) === k);
+    if (country) return country;
+  }
+  return null;
 }
 const Z = ['Aries','Taurus','Gemini','Cancer','Leo','Virgo','Libra','Scorpio','Sagittarius','Capricorn','Aquarius','Pisces'];
 export const normZodiac = (s?: string | null) => Z.find(z => s && s.toLowerCase().includes(z.toLowerCase())) ?? null;
