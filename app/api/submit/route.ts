@@ -1,0 +1,33 @@
+import { NextResponse } from 'next/server';
+import { db } from '@/lib/db';
+import { hashToken, newToken } from '@/lib/matching';
+import { runMatching } from '@/lib/runmatching';
+import { limited, ipOf, normCountry, normZodiac, normListening, normUser, USER_RE } from '@/lib/util';
+export const runtime = 'nodejs'; export const dynamic = 'force-dynamic';
+const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s });
+export async function POST(req: Request) {
+  if (limited(ipOf(req), 's', 5)) return bad('Too many submissions, try later.', 429);
+  let b: any; try { b = await req.json(); } catch { return bad('Invalid request.'); }
+  if (b.consent !== true || b.confirmed !== true) return bad('Please confirm the card details and accept the consent.');
+  const year = new Date().getFullYear();
+  const by = Number(b.birthYear), country = normCountry(b.country), cc = normCountry(b.card?.country), age = Number(b.card?.age);
+  if (!Number.isInteger(by) || by < year - 100 || by > year - 13) return bad('Enter a valid birth year.');
+  if (!country || !cc) return bad('Choose your country and the card’s country.');
+  if (!Number.isInteger(age) || age < 10 || age > 100) return bad('Enter the age shown on the card.');
+  if (typeof b.path !== 'string' || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(b.path)) return bad('Upload your card first.');
+  const socials: Record<string, string | null> = {};
+  for (const k of ['instagram', 'tiktok', 'snapchat', 'x']) { const v = normUser(b[k]); if (v && !USER_RE.test(v)) return bad(`Invalid ${k} username.`); socials[k] = v || null; }
+  if (!socials.instagram) return bad('Instagram username is required.');
+  const sb = db();
+  const dup = await sb.from('submissions').select('id').ilike('instagram_username', socials.instagram).neq('matching_status', 'deleted').limit(1);
+  if (dup.data?.length) return bad('This Instagram username already has an active entry.', 409);
+  const token = newToken();
+  const ins = await sb.from('submissions').insert({ birth_year: by, country, own_zodiac: normZodiac(b.ownZodiac), own_listening_time: normListening(b.ownListening),
+    instagram_username: socials.instagram, tiktok_username: socials.tiktok, snapchat_username: socials.snapchat, x_username: socials.x,
+    uploaded_image_path: b.path, extracted_card_country: cc, extracted_card_age: age, extracted_card_zodiac: normZodiac(b.card?.zodiac),
+    extracted_card_listening_time: normListening(b.card?.listening), extraction_confidence: 0.95, // user explicitly confirmed values
+    private_access_token_hash: await hashToken(token), consent_timestamp: new Date().toISOString() }).select('*').single();
+  if (ins.error || !ins.data) { console.error('insert', ins.error?.message); return bad('Could not save your entry.', 500); }
+  try { await runMatching(ins.data.id); } catch (e) { console.error('matching', (e as Error).message); }
+  return NextResponse.json({ token });
+}
