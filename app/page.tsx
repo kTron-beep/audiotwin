@@ -36,7 +36,7 @@ export default function Home() {
     <section className="page section">
       <div className="section-head"><span className="page-label">No guesses. Just the right person.</span><h2>Not just someone similar. Your actual twin.</h2><p className="lead">A match only happens when your Audio Twin card fits their details and theirs fits yours.</p></div>
       <div className="why-grid">
-        {[['↔','Genuine two way matching','Both people’s profiles and cards need to align in both directions.'],['⊘','No random assignments','If your twin has not joined yet, we say so. We never fake a match.'],['◇','Private submissions','Your social handles stay hidden until a confirmed match.'],['♡','Free to use','No paywalls or premium tiers. Optional support helps cover hosting.']].map(([icon,title,body])=><article className="info-card" key={title}><div className="info-icon" aria-hidden="true">{icon}</div><div><h3>{title}</h3><p>{body}</p></div></article>)}
+        {[['↔','Genuine two way matching','Both people’s profiles and cards need to align in both directions.'],['⊘','No random assignments','If your twin has not joined yet, we say so. We never fake a match.'],['◇','Private submissions','Your social handles stay hidden until a confirmed match.'],['♡','Free to use','No paywalls or premium tiers.']].map(([icon,title,body])=><article className="info-card" key={title}><div className="info-icon" aria-hidden="true">{icon}</div><div><h3>{title}</h3><p>{body}</p></div></article>)}
       </div>
     </section>
 

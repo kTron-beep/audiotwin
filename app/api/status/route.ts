@@ -3,6 +3,7 @@ import { db, BUCKET } from '@/lib/db';
 import { hashToken, socialUrl } from '@/lib/matching';
 import { limited, ipOf } from '@/lib/util';
 import { bodyTooLarge, sameOrigin } from '@/lib/security';
+import { notifyMatchEmails } from '@/lib/notify-match';
 export const runtime = 'nodejs'; export const dynamic = 'force-dynamic';
 async function me(token: unknown) {
   if (typeof token !== 'string' || token.length < 40 || token.length > 64) return null;
@@ -27,6 +28,7 @@ export async function POST(req: Request) {
   if (s.matching_status === 'matched') {
     const { data: m } = await sb.from('matches').select('submission_a_id,submission_b_id').eq('status', 'confirmed').or(`submission_a_id.eq.${s.id},submission_b_id.eq.${s.id}`).maybeSingle();
     const pid = m && (m.submission_a_id === s.id ? m.submission_b_id : m.submission_a_id);
+    if (pid) await notifyMatchEmails(s.id, pid);
     const { data: p } = pid ? await sb.from('submissions').select('country,birth_year,own_zodiac,own_listening_time,instagram_username,tiktok_username,snapchat_username,x_username').eq('id', pid).single() : { data: null };
     if (p) { const l: { name: string; user: string; url: string }[] = [];
       for (const [n, k, f] of [['Instagram', 'instagram', 'instagram_username'], ['TikTok', 'tiktok', 'tiktok_username'], ['X', 'x', 'x_username'], ['Snapchat', 'snapchat', 'snapchat_username']] as const)

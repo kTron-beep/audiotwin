@@ -3,6 +3,9 @@ create table submissions (
   id uuid primary key default gen_random_uuid(),
   birth_year int not null check (birth_year between 1940 and 2014),
   country text not null,
+  email text constraint submissions_email_length check (email is null or char_length(email) <= 254),
+  match_email_sent_at timestamptz,
+  match_email_claimed_at timestamptz,
   own_zodiac text,            -- optional, self-reported (enables zodiac verification)
   own_listening_time text,    -- optional, self-reported
   instagram_username text not null check (instagram_username ~ '^[A-Za-z0-9._]{1,30}$'),

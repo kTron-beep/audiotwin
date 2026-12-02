@@ -1,5 +1,6 @@
 import { db } from './db';
 import { findMatch, Sub } from './matching';
+import { notifyMatchEmails } from './notify-match';
 type Row = Record<string, any>;
 const toSub = (r: Row): Sub => ({ id: r.id, birthYear: r.birth_year, country: r.country, ownZodiac: r.own_zodiac, ownListening: r.own_listening_time,
   card: { country: r.extracted_card_country, age: r.extracted_card_age, zodiac: r.extracted_card_zodiac, listening: r.extracted_card_listening_time },
@@ -12,7 +13,10 @@ export async function runMatching(id: string) {
   const r = findMatch(toSub(me), rows.map(toSub));
   if (r.kind === 'match') {
     const { data } = await sb.rpc('create_match', { a: id, b: r.partnerId, score: r.score });
-    if (data) return;
+    if (data) {
+      await notifyMatchEmails(id, r.partnerId);
+      return;
+    }
   }
   const status = r.kind === 'needs_verification' ? 'needs_verification' : 'pending';
   await sb.from('submissions').update({ matching_status: status, updated_at: new Date().toISOString() }).eq('id', id).neq('matching_status', 'matched');

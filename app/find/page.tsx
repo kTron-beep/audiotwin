@@ -4,9 +4,9 @@ import Link from 'next/link';
 import { countries } from '@/lib/util';
 
 type Card = { country: string; age: string; zodiac: string; listening: string };
-type Entry = { card: Card; country: string; birthYear: string; instagram: string; tiktok: string; snapchat: string; x: string };
+type Entry = { card: Card; country: string; birthYear: string; email: string; instagram: string; tiktok: string; snapchat: string; x: string };
 const emptyCard: Card = { country: '', age: '', zodiac: '', listening: '' };
-const emptyEntry: Entry = { card: emptyCard, country: '', birthYear: '', instagram: '', tiktok: '', snapchat: '', x: '' };
+const emptyEntry: Entry = { card: emptyCard, country: '', birthYear: '', email: '', instagram: '', tiktok: '', snapchat: '', x: '' };
 const zodiacSigns = ['Aries','Taurus','Gemini','Cancer','Leo','Virgo','Libra','Scorpio','Sagittarius','Capricorn','Aquarius','Pisces'];
 const listeningTimes = ['Early morning','Morning','Afternoon','Evening','Late night'];
 
@@ -86,7 +86,8 @@ export default function Find() {
         <label className="field"><span>Your country</span><select value={f.country} onChange={e=>set('country',e.target.value)}><option value="">Select a country</option>{countries.map(c=><option key={c}>{c}</option>)}</select></label>
         <label className="field"><span>Birth year</span><input inputMode="numeric" placeholder="2002" value={f.birthYear} onChange={e=>set('birthYear',e.target.value)}/><small className="field-hint">Used to check the age shown on a card. We don’t need your full date of birth.</small></label>
       </div>
-      <div className="form-note">No full name, email, or street address is required.</div>
+      <label className="field" style={{marginTop:18}}><span>Email me if you find my twin <small>(optional)</small></span><input type="email" autoComplete="email" maxLength={254} placeholder="you@example.com" value={f.email} onChange={e=>set('email',e.target.value)}/><small className="field-hint">Used only for a confirmed match notification. Your email is never shown to your twin.</small></label>
+      <div className="form-note" style={{marginTop:18}}>No full name or street address is required. You can leave email blank and check your private status page.</div>
       <div className="form-actions"><button className="btn btn-secondary" onClick={()=>{setErr('');setStep(1);}}>Back</button><button className="btn" disabled={!validProfile} onClick={()=>{setErr('');setStep(3);window.scrollTo({top:0,behavior:'smooth'});}}>Continue to socials <span aria-hidden="true">→</span></button></div>
     </section>}
 

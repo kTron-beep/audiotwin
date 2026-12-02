@@ -17,6 +17,9 @@ export async function POST(req: Request) {
   if (!Number.isInteger(by) || by < year - 100 || by > year - 13) return bad('Enter a valid birth year.');
   if (!country || !cc) return bad('Choose your country and the card’s country.');
   if (!Number.isInteger(age) || age < 10 || age > 100) return bad('Enter the age shown on the card.');
+  const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
+  if (email.length > 254 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return bad('Enter a valid email address or leave it blank.');
+  if (email && (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL)) return bad('Match email is not set up yet. Leave the optional email blank or try again later.', 503);
   const imagePath = b.path == null || b.path === '' ? null : b.path;
   if (imagePath !== null && (typeof imagePath !== 'string' || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(imagePath))) return bad('The uploaded image is invalid. Please upload it again or continue without an image.');
   const socials: Record<string, string | null> = {};
@@ -26,7 +29,7 @@ export async function POST(req: Request) {
   const dup = await sb.from('submissions').select('id').ilike('instagram_username', socials.instagram).neq('matching_status', 'deleted').limit(1);
   if (dup.data?.length) return bad('This Instagram username already has an active entry.', 409);
   const token = newToken();
-  const ins = await sb.from('submissions').insert({ birth_year: by, country, own_zodiac: normZodiac(b.ownZodiac), own_listening_time: normListening(b.ownListening),
+  const ins = await sb.from('submissions').insert({ birth_year: by, country, email: email || null, own_zodiac: normZodiac(b.ownZodiac), own_listening_time: normListening(b.ownListening),
     instagram_username: socials.instagram, tiktok_username: socials.tiktok, snapchat_username: socials.snapchat, x_username: socials.x,
     uploaded_image_path: imagePath, extracted_card_country: cc, extracted_card_age: age, extracted_card_zodiac: normZodiac(b.card?.zodiac),
     extracted_card_listening_time: normListening(b.card?.listening), extraction_confidence: 0.95, // user explicitly confirmed values
