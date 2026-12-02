@@ -3,10 +3,13 @@ import { db } from '@/lib/db';
 import { hashToken, newToken } from '@/lib/matching';
 import { runMatching } from '@/lib/runmatching';
 import { limited, ipOf, normCountry, normZodiac, normListening, normUser, USER_RE } from '@/lib/util';
+import { bodyTooLarge, sameOrigin } from '@/lib/security';
 export const runtime = 'nodejs'; export const dynamic = 'force-dynamic';
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s });
 export async function POST(req: Request) {
+  if (!sameOrigin(req)) return bad('Request rejected.', 403);
   if (limited(ipOf(req), 's', 5)) return bad('Too many submissions, try later.', 429);
+  if (bodyTooLarge(req, 32_000)) return bad('Request is too large.', 413);
   let b: any; try { b = await req.json(); } catch { return bad('Invalid request.'); }
   if (b.consent !== true || b.confirmed !== true) return bad('Please confirm the card details and accept the consent.');
   const year = new Date().getFullYear();
@@ -14,7 +17,8 @@ export async function POST(req: Request) {
   if (!Number.isInteger(by) || by < year - 100 || by > year - 13) return bad('Enter a valid birth year.');
   if (!country || !cc) return bad('Choose your country and the card’s country.');
   if (!Number.isInteger(age) || age < 10 || age > 100) return bad('Enter the age shown on the card.');
-  if (typeof b.path !== 'string' || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(b.path)) return bad('Upload your card first.');
+  const imagePath = b.path == null || b.path === '' ? null : b.path;
+  if (imagePath !== null && (typeof imagePath !== 'string' || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(imagePath))) return bad('The uploaded image is invalid. Please upload it again or continue without an image.');
   const socials: Record<string, string | null> = {};
   for (const k of ['instagram', 'tiktok', 'snapchat', 'x']) { const v = normUser(b[k]); if (v && !USER_RE.test(v)) return bad(`Invalid ${k} username.`); socials[k] = v || null; }
   if (!socials.instagram) return bad('Instagram username is required.');
@@ -24,7 +28,7 @@ export async function POST(req: Request) {
   const token = newToken();
   const ins = await sb.from('submissions').insert({ birth_year: by, country, own_zodiac: normZodiac(b.ownZodiac), own_listening_time: normListening(b.ownListening),
     instagram_username: socials.instagram, tiktok_username: socials.tiktok, snapchat_username: socials.snapchat, x_username: socials.x,
-    uploaded_image_path: b.path, extracted_card_country: cc, extracted_card_age: age, extracted_card_zodiac: normZodiac(b.card?.zodiac),
+    uploaded_image_path: imagePath, extracted_card_country: cc, extracted_card_age: age, extracted_card_zodiac: normZodiac(b.card?.zodiac),
     extracted_card_listening_time: normListening(b.card?.listening), extraction_confidence: 0.95, // user explicitly confirmed values
     private_access_token_hash: await hashToken(token), consent_timestamp: new Date().toISOString() }).select('*').single();
   if (ins.error || !ins.data) { console.error('insert', ins.error?.message); return bad('Could not save your entry.', 500); }

@@ -2,31 +2,72 @@ import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { db, BUCKET } from '@/lib/db';
 import { limited, ipOf, sniff, normCountry, normZodiac, normListening } from '@/lib/util';
+import { bodyTooLarge, sameOrigin } from '@/lib/security';
 export const runtime = 'nodejs'; export const dynamic = 'force-dynamic';
-const PROMPT = `This is a Spotify Wrapped "Audio Twin" card. Return ONLY JSON: {"country":string|null (if the card shows only a city, give the country that city is in),"age":number|null,"zodiac":string|null,"listening":string|null,"confidence":number 0-1}. Use null for anything not clearly visible. Do not guess.`;
+
+const PROMPT = `Read this Spotify Wrapped Audio Twin card. Return the printed twin details only. Never guess. If a field is absent or unclear, return null. For country, return the country shown, or identify the country if the card shows only a city. Return age as a whole number. For listening time, preserve the card's wording. Give confidence as a number from 0 to 1 describing how clearly the card can be read.`;
+const schema = {
+  type: 'object',
+  properties: {
+    country: { type: ['string', 'null'] },
+    age: { type: ['integer', 'null'] },
+    zodiac: { type: ['string', 'null'] },
+    listening: { type: ['string', 'null'] },
+    confidence: { type: 'number' },
+  },
+  required: ['country', 'age', 'zodiac', 'listening', 'confidence'],
+};
+
 export async function POST(req: Request) {
+  if (!sameOrigin(req)) return NextResponse.json({ error: 'Request rejected.' }, { status: 403 });
   if (limited(ipOf(req), 'x', 15)) return NextResponse.json({ error: 'Too many uploads, try later.' }, { status: 429 });
-  const f = (await req.formData()).get('file');
-  if (!(f instanceof File)) return NextResponse.json({ error: 'No file.' }, { status: 400 });
-  if (f.size > 4_000_000 || f.size < 1000) return NextResponse.json({ error: 'Image must be under 4 MB.' }, { status: 400 });
+  if (bodyTooLarge(req, 4_100_000)) return NextResponse.json({ error: 'Image must be under 4 MB.' }, { status: 413 });
+  if (!process.env.GEMINI_API_KEY) return NextResponse.json({ error: 'Automatic card reading is not configured yet. You can enter the card details manually.' }, { status: 503 });
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return NextResponse.json({ error: 'Image storage is not configured. You can enter the card details manually.' }, { status: 503 });
+  let form: FormData;
+  try { form = await req.formData(); } catch { return NextResponse.json({ error: 'Choose a screenshot to upload.' }, { status: 400 }); }
+  const f = form.get('file');
+  if (!(f instanceof File)) return NextResponse.json({ error: 'Choose a screenshot to upload.' }, { status: 400 });
+  if (f.size > 4_000_000 || f.size < 1000) return NextResponse.json({ error: 'Image must be between 1 KB and 4 MB.' }, { status: 400 });
   const buf = new Uint8Array(await f.arrayBuffer()); const ext = sniff(buf);
   if (!ext) return NextResponse.json({ error: 'Use a JPG, PNG or WebP image.' }, { status: 400 });
-  const path = `${randomUUID()}.${ext}`;
-  const up = await db().storage.from(BUCKET).upload(path, buf, { contentType: `image/${ext === 'jpg' ? 'jpeg' : ext}` });
-  if (up.error) { console.error('upload', up.error.message); return NextResponse.json({ error: 'Upload failed.' }, { status: 500 }); }
-  let card = { country: null as string | null, age: null as number | null, zodiac: null as string | null, listening: null as string | null }, confidence = 0;
-  if (process.env.ANTHROPIC_API_KEY) {
-    try {
-      const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST',
-        headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-        body: JSON.stringify({ model: process.env.ANTHROPIC_MODEL ?? 'claude-sonnet-4-6', max_tokens: 300, messages: [{ role: 'user', content: [
-          { type: 'image', source: { type: 'base64', media_type: `image/${ext === 'jpg' ? 'jpeg' : ext}`, data: Buffer.from(buf).toString('base64') } },
-          { type: 'text', text: PROMPT }] }] }) });
-      const j = await r.json(); const t: string = j.content?.[0]?.text ?? '';
-      const p = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
-      card = { country: normCountry(p.country), age: Number.isInteger(p.age) && p.age >= 10 && p.age <= 100 ? p.age : null, zodiac: normZodiac(p.zodiac), listening: normListening(p.listening) };
-      confidence = Math.min(1, Math.max(0, Number(p.confidence) || 0));
-    } catch (e) { console.error('extract failed', (e as Error).message); }
+  const mimeType = `image/${ext === 'jpg' ? 'jpeg' : ext}`;
+  const model = process.env.GEMINI_MODEL ?? 'gemini-4-hydrogen';
+  let p: any;
+  try {
+    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'POST',
+      headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY, 'Api-Revision': '2026-05-20', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        input: [
+          { type: 'text', text: PROMPT },
+          { type: 'image', data: Buffer.from(buf).toString('base64'), mime_type: mimeType },
+        ],
+        response_format: { type: 'text', mime_type: 'application/json', schema },
+      }),
+    });
+    if (!response.ok) {
+      console.error('Gemini extraction status', response.status);
+      return NextResponse.json({ error: response.status === 401 || response.status === 403 ? 'Gemini could not authenticate. Check the GEMINI_API_KEY in your server settings.' : 'Gemini could not read that screenshot. Try a clearer image or enter the card details manually.' }, { status: 502 });
+    }
+    const result = await response.json();
+    p = JSON.parse(result.output_text ?? '');
+    if (!p || typeof p !== 'object' || Array.isArray(p)) throw new Error('Invalid extraction response');
+  } catch (e) {
+    console.error('Gemini extraction failed', (e as Error).message);
+    return NextResponse.json({ error: 'We could not read that screenshot. Try a clearer image or enter the card details manually.' }, { status: 502 });
   }
+
+  const card = {
+    country: normCountry(p.country),
+    age: Number.isInteger(p.age) && p.age >= 10 && p.age <= 100 ? p.age : null,
+    zodiac: normZodiac(p.zodiac),
+    listening: normListening(p.listening),
+  };
+  const confidence = Math.min(1, Math.max(0, Number(p.confidence) || 0));
+  const path = `${randomUUID()}.${ext}`;
+  const up = await db().storage.from(BUCKET).upload(path, buf, { contentType: mimeType });
+  if (up.error) { console.error('image upload', up.error.message); return NextResponse.json({ error: 'The card was read, but the image could not be saved. Please try again or continue without the image.' }, { status: 500 }); }
   return NextResponse.json({ path, card, confidence });
 }

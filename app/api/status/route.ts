@@ -2,38 +2,50 @@ import { NextResponse } from 'next/server';
 import { db, BUCKET } from '@/lib/db';
 import { hashToken, socialUrl } from '@/lib/matching';
 import { limited, ipOf } from '@/lib/util';
+import { bodyTooLarge, sameOrigin } from '@/lib/security';
 export const runtime = 'nodejs'; export const dynamic = 'force-dynamic';
 async function me(token: unknown) {
   if (typeof token !== 'string' || token.length < 40 || token.length > 64) return null;
-  const { data } = await db().from('submissions').select('*').eq('private_access_token_hash', await hashToken(token)).neq('matching_status', 'deleted').maybeSingle();
+  const { data } = await db().from('submissions')
+    .select('id,matching_status,uploaded_image_path,extracted_card_country,extracted_card_age,extracted_card_zodiac,extracted_card_listening_time,created_at,country,birth_year,own_zodiac,own_listening_time')
+    .eq('private_access_token_hash', await hashToken(token)).neq('matching_status', 'deleted').maybeSingle();
   return data;
 }
 export async function POST(req: Request) {
+  if (!sameOrigin(req)) return NextResponse.json({ error: 'Request rejected.' }, { status: 403 });
   if (limited(ipOf(req), 'st', 60)) return NextResponse.json({ error: 'Slow down.' }, { status: 429 });
+  if (bodyTooLarge(req, 2_000)) return NextResponse.json({ error: 'Request is too large.' }, { status: 413 });
   const { token } = await req.json().catch(() => ({}));
   const s = await me(token); if (!s) return NextResponse.json({ error: 'Not found.' }, { status: 404 });
   const sb = db();
-  const signed = await sb.storage.from(BUCKET).createSignedUrl(s.uploaded_image_path, 600);
-  const out: any = { status: s.matching_status, cardUrl: signed.data?.signedUrl ?? null, card: { country: s.extracted_card_country, age: s.extracted_card_age, zodiac: s.extracted_card_zodiac, listening: s.extracted_card_listening_time } };
+  const signed = s.uploaded_image_path ? await sb.storage.from(BUCKET).createSignedUrl(s.uploaded_image_path, 600) : null;
+  const out: any = {
+    status: s.matching_status, cardUrl: signed?.data?.signedUrl ?? null, createdAt: s.created_at,
+    card: { country: s.extracted_card_country, age: s.extracted_card_age, zodiac: s.extracted_card_zodiac, listening: s.extracted_card_listening_time },
+    viewer: { country: s.country, birthYear: s.birth_year, zodiac: s.own_zodiac, listening: s.own_listening_time },
+  };
   if (s.matching_status === 'matched') {
-    const { data: m } = await sb.from('matches').select('*').eq('status', 'confirmed').or(`submission_a_id.eq.${s.id},submission_b_id.eq.${s.id}`).maybeSingle();
+    const { data: m } = await sb.from('matches').select('submission_a_id,submission_b_id').eq('status', 'confirmed').or(`submission_a_id.eq.${s.id},submission_b_id.eq.${s.id}`).maybeSingle();
     const pid = m && (m.submission_a_id === s.id ? m.submission_b_id : m.submission_a_id);
-    const { data: p } = pid ? await sb.from('submissions').select('country,instagram_username,tiktok_username,snapchat_username,x_username').eq('id', pid).single() : { data: null };
+    const { data: p } = pid ? await sb.from('submissions').select('country,birth_year,own_zodiac,own_listening_time,instagram_username,tiktok_username,snapchat_username,x_username').eq('id', pid).single() : { data: null };
     if (p) { const l: { name: string; user: string; url: string }[] = [];
       for (const [n, k, f] of [['Instagram', 'instagram', 'instagram_username'], ['TikTok', 'tiktok', 'tiktok_username'], ['X', 'x', 'x_username'], ['Snapchat', 'snapchat', 'snapchat_username']] as const)
         if (p[f]) l.push({ name: n, user: p[f], url: socialUrl(k, p[f]) });
-      out.partner = { country: p.country, socials: l }; }
+      out.partner = { country: p.country, birthYear: p.birth_year, zodiac: p.own_zodiac, listening: p.own_listening_time, socials: l }; }
   }
   return NextResponse.json(out);
 }
 export async function DELETE(req: Request) {
+  if (!sameOrigin(req)) return NextResponse.json({ error: 'Request rejected.' }, { status: 403 });
+  if (limited(ipOf(req), 'del', 10)) return NextResponse.json({ error: 'Too many deletion requests, try later.' }, { status: 429 });
+  if (bodyTooLarge(req, 2_000)) return NextResponse.json({ error: 'Request is too large.' }, { status: 413 });
   const { token } = await req.json().catch(() => ({}));
   const s = await me(token); if (!s) return NextResponse.json({ error: 'Not found.' }, { status: 404 });
   const sb = db();
-  const { data: m } = await sb.from('matches').select('*').or(`submission_a_id.eq.${s.id},submission_b_id.eq.${s.id}`);
+  const { data: m } = await sb.from('matches').select('submission_a_id,submission_b_id').or(`submission_a_id.eq.${s.id},submission_b_id.eq.${s.id}`);
   for (const x of m ?? []) { const pid = x.submission_a_id === s.id ? x.submission_b_id : x.submission_a_id;
     await sb.from('submissions').update({ matching_status: 'pending', updated_at: new Date().toISOString() }).eq('id', pid).eq('matching_status', 'matched'); }
-  await sb.storage.from(BUCKET).remove([s.uploaded_image_path]);
+  if (s.uploaded_image_path) await sb.storage.from(BUCKET).remove([s.uploaded_image_path]);
   await sb.from('submissions').delete().eq('id', s.id); // cascades match rows; row gone so it can never match again
   return NextResponse.json({ ok: true });
 }
