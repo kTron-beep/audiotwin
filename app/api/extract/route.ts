@@ -3,12 +3,12 @@ import { randomUUID } from 'crypto';
 import { db, BUCKET } from '@/lib/db';
 import { limited, ipOf, sniff, normCountry, normZodiac, normListening } from '@/lib/util';
 export const runtime = 'nodejs'; export const dynamic = 'force-dynamic';
-const PROMPT = `This is a Spotify Wrapped "Audio Twin" card. Return ONLY JSON: {"country":string|null,"age":number|null,"zodiac":string|null,"listening":string|null,"confidence":number 0-1}. Use null for anything not clearly visible. Do not guess.`;
+const PROMPT = `This is a Spotify Wrapped "Audio Twin" card. Return ONLY JSON: {"country":string|null (if the card shows only a city, give the country that city is in),"age":number|null,"zodiac":string|null,"listening":string|null,"confidence":number 0-1}. Use null for anything not clearly visible. Do not guess.`;
 export async function POST(req: Request) {
   if (limited(ipOf(req), 'x', 15)) return NextResponse.json({ error: 'Too many uploads, try later.' }, { status: 429 });
   const f = (await req.formData()).get('file');
   if (!(f instanceof File)) return NextResponse.json({ error: 'No file.' }, { status: 400 });
-  if (f.size > 5_000_000 || f.size < 1000) return NextResponse.json({ error: 'Image must be under 5 MB.' }, { status: 400 });
+  if (f.size > 4_000_000 || f.size < 1000) return NextResponse.json({ error: 'Image must be under 4 MB.' }, { status: 400 });
   const buf = new Uint8Array(await f.arrayBuffer()); const ext = sniff(buf);
   if (!ext) return NextResponse.json({ error: 'Use a JPG, PNG or WebP image.' }, { status: 400 });
   const path = `${randomUUID()}.${ext}`;

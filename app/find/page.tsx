@@ -9,7 +9,7 @@ export default function Find() {
   async function pick(file?: File) {
     if (!file) return; setErr('');
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return setErr('Use a JPG, PNG or WebP image.');
-    if (file.size > 5_000_000) return setErr('Image must be under 5 MB.');
+    if (file.size > 4_000_000) return setErr('Image must be under 4 MB.');
     setPrev(URL.createObjectURL(file)); setBusy(true);
     const fd = new FormData(); fd.append('file', file);
     const r = await fetch('/api/extract', { method: 'POST', body: fd }).catch(() => null); const j = await r?.json().catch(() => null); setBusy(false);
@@ -25,7 +25,7 @@ export default function Find() {
   }
   return <main><p className="label">STEP 1 OF 1</p><h1 style={{ fontSize: '2.4rem' }}>Upload your card</h1>
     <div className="drop" onClick={() => ref.current?.click()} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); pick(e.dataTransfer.files[0]); }}>
-      {prev ? <img className="cardimg" src={prev} alt="Your card" style={{ maxHeight: 360 }} /> : <p>Tap to choose your Audio Twin screenshot<br /><small>or drop it here · JPG, PNG, WebP · max 5 MB</small></p>}
+      {prev ? <img className="cardimg" src={prev} alt="Your card" style={{ maxHeight: 360 }} /> : <p>Tap to choose your Audio Twin screenshot<br /><small>or drop it here · JPG, PNG, WebP · max 4 MB</small></p>}
       <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => pick(e.target.files?.[0])} /></div>
     {busy && <p className="pulse">Reading your card…</p>}{err && <p className="err" role="alert">{err}</p>}
     {up && <div>
