@@ -2,11 +2,33 @@ import hmac
 import io
 import json
 import os
+import sys
+import types
 from http.server import BaseHTTPRequestHandler
 
-import easyocr
 import numpy as np
 from PIL import Image, ImageOps
+
+# EasyOCR imports ``skimage.io`` even when callers pass an image array. Vercel's
+# Python bundler strips scikit-image's .pyi files, which makes that import fail
+# during function startup. Supply only the small ``io.imread`` surface EasyOCR
+# needs; actual OCR still runs through EasyOCR and OpenCV.
+_skimage = types.ModuleType("skimage")
+_skimage.__path__ = []
+_skimage_io = types.ModuleType("skimage.io")
+
+
+def _imread(source, *args, **kwargs):
+    with Image.open(source) as image:
+        return np.asarray(image.convert("RGB"))
+
+
+_skimage_io.imread = _imread
+_skimage.io = _skimage_io
+sys.modules["skimage"] = _skimage
+sys.modules["skimage.io"] = _skimage_io
+
+import easyocr
 
 _reader = None
 
