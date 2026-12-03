@@ -12,7 +12,7 @@ create table submissions (
   tiktok_username text, snapchat_username text, x_username text, other_socials jsonb,
   uploaded_image_path text,
   extracted_card_country text, extracted_card_age int, extracted_card_zodiac text,
-  extracted_card_listening_time text,
+  extracted_card_listening_time text, extracted_card_joined_spotify text,
   extraction_confidence real not null default 0,
   matching_status text not null default 'pending'
     check (matching_status in ('pending','needs_review','needs_verification','matched','deleted')),

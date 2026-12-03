@@ -7,7 +7,7 @@ import types
 from http.server import BaseHTTPRequestHandler
 
 import numpy as np
-from PIL import Image, ImageOps
+from PIL import Image, ImageEnhance, ImageOps
 
 # EasyOCR imports ``skimage.io`` even when callers pass an image array. Vercel's
 # Python bundler strips scikit-image's .pyi files, which makes that import fail
@@ -80,6 +80,10 @@ class handler(BaseHTTPRequestHandler):
             Image.MAX_IMAGE_PIXELS = 20_000_000
             image = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
             image.thumbnail((2200, 2200), Image.Resampling.LANCZOS)
+            # Boost the low-contrast green type used on the Audio Twin cards.
+            image = ImageOps.autocontrast(image, cutoff=1)
+            image = ImageEnhance.Contrast(image).enhance(1.35)
+            image = ImageEnhance.Sharpness(image).enhance(1.4)
             results = _get_reader().readtext(np.asarray(image), detail=1, paragraph=False, batch_size=1)
             results.sort(key=lambda row: (min(point[1] for point in row[0]), min(point[0] for point in row[0])))
             lines = [row[1].strip() for row in results if isinstance(row[1], str) and row[1].strip()]

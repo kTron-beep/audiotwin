@@ -8,7 +8,7 @@ export const runtime = 'nodejs'; export const dynamic = 'force-dynamic';
 async function me(token: unknown) {
   if (typeof token !== 'string' || token.length < 40 || token.length > 64) return null;
   const { data } = await db().from('submissions')
-    .select('id,matching_status,uploaded_image_path,extracted_card_country,extracted_card_age,extracted_card_zodiac,extracted_card_listening_time,created_at,country,birth_year,own_zodiac,own_listening_time')
+    .select('id,matching_status,uploaded_image_path,extracted_card_country,extracted_card_age,extracted_card_zodiac,extracted_card_listening_time,extracted_card_joined_spotify,created_at,country,birth_year,own_zodiac,own_listening_time')
     .eq('private_access_token_hash', await hashToken(token)).neq('matching_status', 'deleted').maybeSingle();
   return data;
 }
@@ -22,7 +22,7 @@ export async function POST(req: Request) {
   const signed = s.uploaded_image_path ? await sb.storage.from(BUCKET).createSignedUrl(s.uploaded_image_path, 600) : null;
   const out: any = {
     status: s.matching_status, cardUrl: signed?.data?.signedUrl ?? null, createdAt: s.created_at,
-    card: { country: s.extracted_card_country, age: s.extracted_card_age, zodiac: s.extracted_card_zodiac, listening: s.extracted_card_listening_time },
+    card: { country: s.extracted_card_country, age: s.extracted_card_age, zodiac: s.extracted_card_zodiac, listening: s.extracted_card_listening_time, joinedSpotify: s.extracted_card_joined_spotify },
     viewer: { country: s.country, birthYear: s.birth_year, zodiac: s.own_zodiac, listening: s.own_listening_time },
   };
   if (s.matching_status === 'matched') {

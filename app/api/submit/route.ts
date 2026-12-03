@@ -17,6 +17,8 @@ export async function POST(req: Request) {
   if (!Number.isInteger(by) || by < year - 100 || by > year - 13) return bad('Enter a valid birth year.');
   if (!country || !cc) return bad('Choose your country and the card’s country.');
   if (!Number.isInteger(age) || age < 10 || age > 100) return bad('Enter the age shown on the card.');
+  const joinedSpotify = typeof b.card?.joinedSpotify === 'string' ? b.card.joinedSpotify.trim().replace(/\s+/g, ' ') : '';
+  if (joinedSpotify.length > 40) return bad('Spotify join date must be 40 characters or fewer.');
   const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
   if (email.length > 254 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return bad('Enter a valid email address or leave it blank.');
   if (email && (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL)) return bad('Match email is not set up yet. Leave the optional email blank or try again later.', 503);
@@ -32,7 +34,8 @@ export async function POST(req: Request) {
   const ins = await sb.from('submissions').insert({ birth_year: by, country, email: email || null, own_zodiac: normZodiac(b.ownZodiac), own_listening_time: normListening(b.ownListening),
     instagram_username: socials.instagram, tiktok_username: socials.tiktok, snapchat_username: socials.snapchat, x_username: socials.x,
     uploaded_image_path: imagePath, extracted_card_country: cc, extracted_card_age: age, extracted_card_zodiac: normZodiac(b.card?.zodiac),
-    extracted_card_listening_time: normListening(b.card?.listening), extraction_confidence: 0.95, // user explicitly confirmed values
+    extracted_card_listening_time: normListening(b.card?.listening), extracted_card_joined_spotify: joinedSpotify || null,
+    extraction_confidence: 0.95, // user explicitly confirmed values
     private_access_token_hash: await hashToken(token), consent_timestamp: new Date().toISOString() }).select('*').single();
   if (ins.error || !ins.data) { console.error('insert', ins.error?.message); return bad('Could not save your entry.', 500); }
   try { await runMatching(ins.data.id); } catch (e) { console.error('matching', (e as Error).message); }

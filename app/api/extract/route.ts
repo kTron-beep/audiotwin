@@ -10,6 +10,7 @@ export const maxDuration = 300;
 
 function readCardDetails(lines: string[]) {
   const clean = lines.map(line => line.replace(/[|_]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const allText = clean.join(' ');
   const afterLabel = (labels: RegExp) => {
     for (let i = 0; i < clean.length; i++) {
       const match = clean[i].match(labels);
@@ -23,12 +24,18 @@ function readCardDetails(lines: string[]) {
   const locationText = afterLabel(/located\s+(?:close|near)\s+to|country/i);
   const location = locationText.match(/(?:^|,\s*)([A-Z][\p{L}' -]+,\s*[A-Z][\p{L}' -]+)/u)?.[1] ?? locationText;
   const ageText = afterLabel(/\bage\b/i);
-  const age = ageText.match(/\b(1[0-9]|[2-9][0-9]|100)\b/)?.[1] ?? '';
+  const age = ageText.match(/\b(1[0-9]|[2-9][0-9]|100)\b/)?.[1]
+    ?? allText.match(/\b(1[0-9]|[2-9][0-9]|100)\b/)?.[1]
+    ?? '';
+  const listeningOptions = ['early morning', 'early evening', 'late night', 'afternoon', 'morning', 'evening', 'night'];
+  const listeningText = allText.toLowerCase().replace(/[^a-z\s]/g, ' ');
+  const listening = listeningOptions.find(option => new RegExp(`\\b${option}\\b`).test(listeningText));
   return {
     country: normCountry(location),
     age: age ? Number(age) : null,
-    zodiac: normZodiac(afterLabel(/star\s*sign|zodiac/i)),
-    listening: normListening(afterLabel(/usually\s+listens|listening\s+peak/i)),
+    zodiac: normZodiac(allText) ?? normZodiac(afterLabel(/star\s*sign|zodiac/i)),
+    listening: listening ?? normListening(afterLabel(/usually\s+listens|listening\s+peak/i)),
+    joinedSpotify: afterLabel(/joined\s+spotify/i).slice(0, 40) || null,
   };
 }
 

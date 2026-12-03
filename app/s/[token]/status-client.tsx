@@ -2,12 +2,12 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
-type Person = { country: string; age?: number; birthYear?: number; zodiac?: string | null; listening?: string | null };
+type Person = { country: string; age?: number; birthYear?: number; zodiac?: string | null; listening?: string | null; joinedSpotify?: string | null };
 type StatusData = { status: string; cardUrl: string | null; createdAt: string; card: Person; viewer: Person; partner?: Person & { socials: {name:string;user:string;url:string}[] } };
 function Details({ person }: { person?: Person }) {
   if (!person) return null;
   const age = person.age ? ` · ${person.age}` : person.birthYear ? ` · born ${person.birthYear}` : '';
-  return <><strong>{person.country}{age}</strong><span className="profile-fields">{[person.zodiac,person.listening].filter(Boolean).join(' · ')}</span></>;
+  return <><strong>{person.country}{age}</strong><span className="profile-fields">{[person.zodiac,person.listening,person.joinedSpotify && `Joined Spotify ${person.joinedSpotify}`].filter(Boolean).join(' · ')}</span></>;
 }
 function Wave() { return <div className="status-wave" aria-hidden="true"><i className="wave"/><i className="wave" style={{height:38}}/><i className="wave" style={{height:22}}/><i className="wave" style={{height:33}}/><i className="wave" style={{height:16}}/></div>; }
 
