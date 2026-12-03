@@ -54,7 +54,7 @@ export default function AudienceStats() {
   }, []);
 
   useEffect(() => {
-    const interval = window.setInterval(() => setActivityIndex(index => (index + 1) % 3), 6500);
+    const interval = window.setInterval(() => setActivityIndex(index => (index + 1) % 5), 6500);
     return () => window.clearInterval(interval);
   }, []);
 
@@ -62,10 +62,13 @@ export default function AudienceStats() {
   const joinSentence = stats.joinedLast10Minutes === 1
     ? '1 person joined in the last 10 minutes. The signal is getting stronger.'
     : `${format.format(stats.joinedLast10Minutes)} people joined in the last 10 minutes. The signal is getting stronger.`;
+  const milestone = [1000, 500, 250, 100, 50, 25, 10].find(value => stats.totalSearches >= value);
   const activity = [
     `${format.format(stats.totalVisitors)} curious listeners have tuned in.`,
     stats.joinedLast10Minutes ? joinSentence : 'A quiet moment on the dial. Your twin could be next.',
     stats.latestMatch ? `Twin signal: someone in ${stats.latestMatch.from} found their twin in ${stats.latestMatch.to}.` : 'The first twin story is still waiting to drop.',
+    stats.latestSearch ? `Search signal: someone in ${stats.latestSearch.from} is looking for a twin in ${stats.latestSearch.to}. Bounty: ${format.format(stats.latestSearch.bounty)} vibe points, just for fun.` : 'A new twin search could light up the board next.',
+    milestone ? `Milestone unlocked: ${format.format(milestone)} Audio Twin searches sent out.` : `${format.format(stats.totalSearches)} Audio Twin ${stats.totalSearches === 1 ? 'search has' : 'searches have'} been sent out.`,
   ];
   return <section className="page audience-section" aria-label="Audio Twin community activity">
     <div className="audience-stats">
@@ -75,5 +78,6 @@ export default function AudienceStats() {
       <LiveMetric value={stats.peopleMatched} label="people found their twin" detail={stats.latestMatch ? `Latest: ${stats.latestMatch.from} ↔ ${stats.latestMatch.to}` : 'The first match is waiting'} className="audience-match"/>
       <div className="audience-live-line"><i aria-hidden="true"/><span key={activityIndex}>{activity[activityIndex]}</span><b>LIVE</b></div>
     </div>
+    {stats.countrySignals.length > 0 && <div className="signal-map"><div className="signal-map-heading"><span className="page-label">Anonymous signal map</span><small>Countries with 5+ searches</small></div><div className="signal-country-list">{stats.countrySignals.map((signal, index) => <span className="signal-country" key={signal.country} style={{'--signal-delay': `${index * 110}ms`} as React.CSSProperties}><i aria-hidden="true"/><span>{signal.country}</span><b>{format.format(signal.count)} searches</b></span>)}</div></div>}
   </section>;
 }

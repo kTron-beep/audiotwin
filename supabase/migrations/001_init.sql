@@ -31,6 +31,8 @@ create table matches (
   confidence_score real not null,
   matched_at timestamptz not null default now(),
   status text not null default 'confirmed' check (status in ('confirmed','revoked')),
+  share_a_opt_in boolean not null default false,
+  share_b_opt_in boolean not null default false,
   check (submission_a_id <> submission_b_id)
 );
 create unique index matches_a_once on matches (submission_a_id) where status='confirmed';

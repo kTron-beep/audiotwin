@@ -28,9 +28,10 @@ export async function POST(req: Request) {
     viewer: { country: s.country, birthYear: s.birth_year, zodiac: s.own_zodiac, listening: s.own_listening_time, joinedSpotify: s.own_spotify_joined },
   };
   if (s.matching_status === 'matched') {
-    const { data: m } = await sb.from('matches').select('submission_a_id,submission_b_id').eq('status', 'confirmed').or(`submission_a_id.eq.${s.id},submission_b_id.eq.${s.id}`).maybeSingle();
+    const { data: m } = await sb.from('matches').select('id,submission_a_id,submission_b_id,share_a_opt_in,share_b_opt_in').eq('status', 'confirmed').or(`submission_a_id.eq.${s.id},submission_b_id.eq.${s.id}`).maybeSingle();
     const pid = m && (m.submission_a_id === s.id ? m.submission_b_id : m.submission_a_id);
     if (pid) await notifyMatchEmails(s.id, pid);
+    if (m) out.matchSharing = { matchId: m.id, youOptedIn: m.submission_a_id === s.id ? m.share_a_opt_in : m.share_b_opt_in, twinOptedIn: m.submission_a_id === s.id ? m.share_b_opt_in : m.share_a_opt_in, bothOptedIn: m.share_a_opt_in && m.share_b_opt_in };
     const { data: p } = pid ? await sb.from('submissions').select('country,birth_year,own_zodiac,own_listening_time,own_spotify_joined,uploaded_image_path,extracted_card_country,extracted_card_age,extracted_card_zodiac,extracted_card_listening_time,extracted_card_joined_spotify,instagram_username,tiktok_username,snapchat_username,x_username').eq('id', pid).single() : { data: null };
     const partnerCard = p?.uploaded_image_path ? await sb.storage.from(BUCKET).createSignedUrl(p.uploaded_image_path, 600) : null;
     if (p) { const l: { name: string; user: string; url: string }[] = [];

@@ -13,13 +13,16 @@ const noStore = { 'Cache-Control': 'no-store, max-age=0' };
 
 async function readStats() {
   const since = new Date(Date.now() - 10 * 60_000).toISOString();
-  const [visitors, joins, matches, latest] = await Promise.all([
+  const [visitors, joins, matches, latest, latestSearch, submissions, countrySignals] = await Promise.all([
     db().from('site_visitors').select('visitor_hash', { count: 'exact', head: true }),
     db().from('submissions').select('id', { count: 'exact', head: true }).gte('created_at', since),
     db().from('matches').select('id', { count: 'exact', head: true }).eq('status', 'confirmed'),
     db().from('matches').select('submission_a_id,submission_b_id,matched_at').eq('status', 'confirmed').order('matched_at', { ascending: false }).limit(1).maybeSingle(),
+    db().from('submissions').select('id,country,extracted_card_country').neq('matching_status', 'deleted').order('created_at', { ascending: false }).limit(1).maybeSingle(),
+    db().from('submissions').select('id', { count: 'exact', head: true }).neq('matching_status', 'deleted'),
+    db().rpc('public_country_signals'),
   ]);
-  if (visitors.error || joins.error || matches.error || latest.error) return null;
+  if (visitors.error || joins.error || matches.error || latest.error || latestSearch.error || submissions.error) return null;
   let latestMatch: { from: string; to: string } | null = null;
   if (latest.data) {
     const { data: people, error } = await db().from('submissions').select('id,country')
@@ -29,11 +32,21 @@ async function readStats() {
       to: people[1].country,
     };
   }
+  const playfulBounties = [120, 240, 420, 720, 1000];
+  const bountySeed = latestSearch.data?.id.split('').reduce((sum: number, char: string) => sum + char.charCodeAt(0), 0) ?? 0;
+  const searchSignal = latestSearch.data ? {
+    from: latestSearch.data.country,
+    to: latestSearch.data.extracted_card_country,
+    bounty: playfulBounties[bountySeed % playfulBounties.length],
+  } : null;
   return {
     totalVisitors: visitors.count ?? 0,
     joinedLast10Minutes: joins.count ?? 0,
     peopleMatched: (matches.count ?? 0) * 2,
+    totalSearches: submissions.count ?? 0,
+    countrySignals: (countrySignals.data ?? []).slice(0, 8).map((row: { country: string; search_count: number }) => ({ country: row.country, count: Number(row.search_count) })),
     latestMatch,
+    latestSearch: searchSignal,
   };
 }
 

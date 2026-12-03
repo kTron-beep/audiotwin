@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 type Person = { country: string; age?: number; birthYear?: number; zodiac?: string | null; listening?: string | null; joinedSpotify?: string | null };
-type StatusData = { status: string; cardUrl: string | null; partnerCardUrl?: string | null; createdAt: string; card: Person; viewer: Person; partnerCard?: Person; partner?: Person & { socials: {name:string;user:string;url:string}[] } };
+type StatusData = { status: string; cardUrl: string | null; partnerCardUrl?: string | null; createdAt: string; card: Person; viewer: Person; partnerCard?: Person; matchSharing?: { matchId: string; youOptedIn: boolean; twinOptedIn: boolean; bothOptedIn: boolean }; partner?: Person & { socials: {name:string;user:string;url:string}[] } };
 function Details({ person }: { person?: Person }) {
   if (!person) return null;
   const age = person.age ? ` · ${person.age}` : person.birthYear ? ` · born ${person.birthYear}` : '';
@@ -43,16 +43,23 @@ export default function Status({ token }: { token: string }) {
         if (!active) return;
         if (next.status === 'matched') setCelebrate(true);
         setD(next);
-        if (next.status !== 'matched' || !next.partner) timer = setTimeout(() => void load(), 15000);
+        if (next.status !== 'matched' || !next.partner || !next.matchSharing?.bothOptedIn) timer = setTimeout(() => void load(), 15000);
       } catch { if (initial && active) setMiss(true); }
     };
     void load(true);
     return () => { active = false; clearTimeout(timer); };
   }, [token]);
   async function del() { if (confirm('Delete your entry, card image and social handles permanently?')) { const r = await call('DELETE'); if (r.ok) setGone(true); } }
+  async function setStoryOptIn(optedIn: boolean) {
+    const response = await fetch('/api/status/share', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, optedIn }) });
+    if (!response.ok) return;
+    const result = await response.json();
+    setD(current => current ? { ...current, matchSharing: { ...(current.matchSharing ?? { matchId: '', youOptedIn: false, twinOptedIn: false, bothOptedIn: false }), ...result } } : current);
+  }
   async function share() {
-    const data = matched ? { title: 'I found my Audio Twin', text: 'We found each other through our Spotify cards. ✨', url: location.href }
-      : { title: 'Looking for my Audio Twin', text: 'Spotify gave me an Audio Twin card. Are you my match?', url: location.href };
+    const storyId = matched && d?.matchSharing?.bothOptedIn ? d.matchSharing.matchId : null;
+    const data = storyId ? { title: 'An Audio Twin story', text: 'Two Audio Twin cards found each other. ✨', url: `${location.origin}/twin-story/${storyId}` }
+      : { title: 'Find your Audio Twin', text: 'Spotify gave me an Audio Twin card. Find the person behind yours ✨', url: `${location.origin}/find` };
     if (navigator.share) { try { await navigator.share(data); } catch { /* user cancelled */ } }
     else { await navigator.clipboard.writeText(`${data.text} ${data.url}`); setCopied(true); }
   }
@@ -74,6 +81,7 @@ export default function Status({ token }: { token: string }) {
         <p className="evidence-note">Country and age are the core checks. Zodiac and Spotify join date must agree when both are known; listening time is an extra clue.</p>
       </section>
       <div className="form-note" style={{marginTop:22}}>You both chose to share these details.</div>
+      <section className="story-consent"><span className="page-label">Share your twin story</span><p>Publish only your country-to-country match. Names, cards, ages and socials stay private.</p><label><input type="checkbox" checked={Boolean(d.matchSharing?.youOptedIn)} onChange={event => void setStoryOptIn(event.target.checked)}/> I’m happy to share our anonymous story</label>{d.matchSharing?.bothOptedIn ? <div className="story-ready"><Link className="section-link" href={`/twin-story/${d.matchSharing.matchId}`}>View the public story →</Link><button className="text-button" onClick={() => void share()}>Share ↗</button></div> : d.matchSharing?.youOptedIn ? <small>Waiting for your twin to agree too.</small> : null}</section>
       {d.partner?.socials?.length ? <div style={{marginTop:22}}><h3>Your twin’s socials</h3><div className="social-list">{d.partner.socials.map(s=><a className="social-link" key={s.name} href={s.url} target="_blank" rel="noopener noreferrer">{s.name} · @{s.user} ↗</a>)}</div></div> : <p className="muted" style={{marginTop:22}}>Your twin hasn’t added a social handle yet.</p>}
       <button className="btn btn-secondary" onClick={share}>Share your match ↗</button></section>
       <section className="match-support reveal"><span className="page-label">Optional support</span><h2>Buy us a coffee?</h2><p className="small">Help keep Audio Twin free.</p><a className="btn" href="https://www.paypal.com/ncp/payment/MVWXQ5JPTT7LJ" target="_blank" rel="noopener noreferrer">Buy me a coffee <span aria-hidden="true">↗</span></a></section>

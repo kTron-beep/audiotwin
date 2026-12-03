@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import AudienceStats from './components/audience-stats';
+import InviteShare from './components/invite-share';
 
 const questions = [
   ['What is an Audio Twin?', 'A listener described by your Spotify Wrapped card.'],
@@ -29,6 +30,7 @@ export default function Home() {
     </section>
 
     <AudienceStats />
+    <InviteShare />
 
     <section id="how-it-works" className="page section">
       <div className="section-head"><span className="page-label">How it works</span><h2>Find your Audio Twin</h2></div>

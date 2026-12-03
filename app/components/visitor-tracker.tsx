@@ -7,7 +7,10 @@ export type AudienceStatsData = {
   totalVisitors: number;
   joinedLast10Minutes: number;
   peopleMatched: number;
+  totalSearches: number;
   latestMatch: { from: string; to: string } | null;
+  latestSearch: { from: string; to: string; bounty: number } | null;
+  countrySignals: { country: string; count: number }[];
   visitorIncrement?: number;
 };
 
