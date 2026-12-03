@@ -4,9 +4,9 @@ import Link from 'next/link';
 import { countries } from '@/lib/util';
 
 type Card = { country: string; age: string; zodiac: string; listening: string; joinedSpotifyMonth: string; joinedSpotifyYear: string };
-type Entry = { card: Card; country: string; birthYear: string; ownZodiac: string; ownListening: string; email: string; instagram: string; tiktok: string; snapchat: string; x: string };
+type Entry = { card: Card; country: string; birthYear: string; ownZodiac: string; ownListening: string; ownSpotifyMonth: string; ownSpotifyYear: string; email: string; instagram: string; tiktok: string; snapchat: string; x: string };
 const emptyCard: Card = { country: '', age: '', zodiac: '', listening: '', joinedSpotifyMonth: '', joinedSpotifyYear: '' };
-const emptyEntry: Entry = { card: emptyCard, country: '', birthYear: '', ownZodiac: '', ownListening: '', email: '', instagram: '', tiktok: '', snapchat: '', x: '' };
+const emptyEntry: Entry = { card: emptyCard, country: '', birthYear: '', ownZodiac: '', ownListening: '', ownSpotifyMonth: '', ownSpotifyYear: '', email: '', instagram: '', tiktok: '', snapchat: '', x: '' };
 const zodiacSigns = ['Aries','Taurus','Gemini','Cancer','Leo','Virgo','Libra','Scorpio','Sagittarius','Capricorn','Aquarius','Pisces'];
 const listeningTimes = ['Early morning','Morning','Afternoon','Early evening','Evening','Night','Late night'];
 const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -64,8 +64,9 @@ export default function Find() {
   async function submit() {
     setErr(''); setBusy(true);
     try {
-      const joinedSpotify = f.card.joinedSpotifyMonth && f.card.joinedSpotifyYear ? `${f.card.joinedSpotifyMonth} ${f.card.joinedSpotifyYear}` : f.card.joinedSpotifyYear;
-      const r = await fetch('/api/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...f, card: { ...f.card, joinedSpotify }, path, confirmed, consent }) });
+      const joinedSpotify = f.card.joinedSpotifyMonth && f.card.joinedSpotifyYear ? `${f.card.joinedSpotifyMonth} ${f.card.joinedSpotifyYear}` : '';
+      const ownSpotifyJoined = f.ownSpotifyMonth && f.ownSpotifyYear ? `${f.ownSpotifyMonth} ${f.ownSpotifyYear}` : '';
+      const r = await fetch('/api/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...f, ownSpotifyJoined, card: { ...f.card, joinedSpotify }, path, confirmed, consent }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { setErr(j.error ?? 'Something went wrong. Please try again.'); return; }
       location.href = `/s/${j.token}`;
@@ -73,7 +74,7 @@ export default function Find() {
     finally { setBusy(false); }
   }
 
-  const validCard = Boolean(f.card.country && Number.isInteger(Number(f.card.age)) && Number(f.card.age) >= 10 && Number(f.card.age) <= 100);
+  const validCard = Boolean(f.card.country && Number.isInteger(Number(f.card.age)) && Number(f.card.age) >= 10 && Number(f.card.age) <= 100 && f.card.joinedSpotifyMonth && f.card.joinedSpotifyYear);
   const validProfile = Boolean(f.country && Number.isInteger(Number(f.birthYear)) && Number(f.birthYear) >= new Date().getFullYear() - 100 && Number(f.birthYear) <= new Date().getFullYear() - 13);
   return <main className="page form-page">
       <header className="form-head"><span className="page-label">Your search starts here</span><h1 style={{fontSize:'clamp(36px,5vw,52px)',marginTop:12}}>Let’s find your person.</h1><p className="lead" style={{margin:'0 auto'}}>Add their card. Then yours.</p></header>
@@ -98,7 +99,7 @@ export default function Find() {
           <label className="field"><span>Twin’s age</span><input inputMode="numeric" placeholder="24" value={f.card.age} onChange={e=>setCard('age',e.target.value)}/></label>
           <label className="field"><span>Zodiac sign <small>(optional)</small></span><select value={f.card.zodiac} onChange={e=>setCard('zodiac',e.target.value)}><option value="">Select a sign</option>{zodiacSigns.map(z=><option key={z}>{z}</option>)}</select></label>
           <label className="field"><span>Peak listening time <small>(optional)</small></span><select value={f.card.listening} onChange={e=>setCard('listening',e.target.value)}><option value="">Select a time</option>{listeningTimes.map(t=><option key={t}>{t}</option>)}</select></label>
-          <div className="field" style={{gridColumn:'1 / -1'}}><span>Joined Spotify <small>(optional)</small></span><div className="form-grid" style={{marginTop:0}}>
+          <div className="field" style={{gridColumn:'1 / -1'}}><span>Joined Spotify <small>(required)</small></span><div className="form-grid" style={{marginTop:0}}>
             <label className="field"><span>Month</span><select value={f.card.joinedSpotifyMonth} onChange={e=>setCard('joinedSpotifyMonth',e.target.value)}><option value="">Select month</option>{months.map(m=><option key={m}>{m}</option>)}</select></label>
             <label className="field"><span>Year</span><select value={f.card.joinedSpotifyYear} onChange={e=>setCard('joinedSpotifyYear',e.target.value)}><option value="">Select year</option>{spotifyYears.map(y=><option key={y}>{y}</option>)}</select></label>
           </div></div>
@@ -115,6 +116,10 @@ export default function Find() {
         <label className="field"><span>Birth year</span><input inputMode="numeric" placeholder="2002" value={f.birthYear} onChange={e=>set('birthYear',e.target.value)}/><small className="field-hint">Used to check the age shown on a card. We don’t need your full date of birth.</small></label>
         <label className="field"><span>Your zodiac sign <small>(optional)</small></span><select value={f.ownZodiac} onChange={e=>set('ownZodiac',e.target.value)}><option value="">Select a sign</option>{zodiacSigns.map(z=><option key={z}>{z}</option>)}</select></label>
         <label className="field"><span>Your usual listening time <small>(optional)</small></span><select value={f.ownListening} onChange={e=>set('ownListening',e.target.value)}><option value="">Select a time</option>{listeningTimes.map(t=><option key={t}>{t}</option>)}</select></label>
+        <div className="field" style={{gridColumn:'1 / -1'}}><span>Your Spotify join date <small>(optional)</small></span><div className="form-grid" style={{marginTop:0}}>
+          <label className="field"><span>Month</span><select value={f.ownSpotifyMonth} onChange={e=>set('ownSpotifyMonth',e.target.value)}><option value="">Select month</option>{months.map(m=><option key={m}>{m}</option>)}</select></label>
+          <label className="field"><span>Year</span><select value={f.ownSpotifyYear} onChange={e=>set('ownSpotifyYear',e.target.value)}><option value="">Select year</option>{spotifyYears.map(y=><option key={y}>{y}</option>)}</select></label>
+        </div></div>
       </div>
       <label className="field" style={{marginTop:18}}><span>Email match alerts <small>(optional)</small></span><input type="email" autoComplete="email" maxLength={254} placeholder="you@example.com" value={f.email} onChange={e=>set('email',e.target.value)}/><small className="field-hint">Only used for a confirmed match. Never shared.</small></label>
       <div className="form-actions"><button className="btn btn-secondary" onClick={()=>{setErr('');setStep(1);}}>Back</button><button className="btn" disabled={!validProfile} onClick={()=>{setErr('');setStep(3);window.scrollTo({top:0,behavior:'smooth'});}}>Continue to socials <span aria-hidden="true">→</span></button></div>

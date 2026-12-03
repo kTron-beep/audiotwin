@@ -18,7 +18,12 @@ export async function POST(req: Request) {
   if (!country || !cc) return bad('Choose your country and the card’s country.');
   if (!Number.isInteger(age) || age < 10 || age > 100) return bad('Enter the age shown on the card.');
   const joinedSpotify = typeof b.card?.joinedSpotify === 'string' ? b.card.joinedSpotify.trim().replace(/\s+/g, ' ') : '';
-  if (joinedSpotify.length > 40) return bad('Spotify join date must be 40 characters or fewer.');
+  const joinDatePattern = /^(January|February|March|April|May|June|July|August|September|October|November|December) (20\d{2})$/i;
+  const targetJoinDate = joinedSpotify.match(joinDatePattern);
+  if (!targetJoinDate || Number(targetJoinDate[2]) < 2006 || Number(targetJoinDate[2]) > year) return bad('Select the month and year shown for when your twin joined Spotify.');
+  const ownSpotifyJoined = typeof b.ownSpotifyJoined === 'string' ? b.ownSpotifyJoined.trim().replace(/\s+/g, ' ') : '';
+  const ownJoinDate = ownSpotifyJoined ? ownSpotifyJoined.match(joinDatePattern) : null;
+  if (ownSpotifyJoined && (!ownJoinDate || Number(ownJoinDate[2]) < 2006 || Number(ownJoinDate[2]) > year)) return bad('Choose a valid month and year for your Spotify join date, or leave it blank.');
   const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
   if (email.length > 254 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return bad('Enter a valid email address or leave it blank.');
   if (email && (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL)) return bad('Match email is not set up yet. Leave the optional email blank or try again later.', 503);
@@ -31,7 +36,7 @@ export async function POST(req: Request) {
   const dup = await sb.from('submissions').select('id').ilike('instagram_username', socials.instagram).neq('matching_status', 'deleted').limit(1);
   if (dup.data?.length) return bad('This Instagram username already has an active entry.', 409);
   const token = newToken();
-  const ins = await sb.from('submissions').insert({ birth_year: by, country, email: email || null, own_zodiac: normZodiac(b.ownZodiac), own_listening_time: normListening(b.ownListening),
+  const ins = await sb.from('submissions').insert({ birth_year: by, country, email: email || null, own_zodiac: normZodiac(b.ownZodiac), own_listening_time: normListening(b.ownListening), own_spotify_joined: ownSpotifyJoined || null,
     instagram_username: socials.instagram, tiktok_username: socials.tiktok, snapchat_username: socials.snapchat, x_username: socials.x,
     uploaded_image_path: imagePath, extracted_card_country: cc, extracted_card_age: age, extracted_card_zodiac: normZodiac(b.card?.zodiac),
     extracted_card_listening_time: normListening(b.card?.listening), extracted_card_joined_spotify: joinedSpotify || null,

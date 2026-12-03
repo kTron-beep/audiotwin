@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { db, BUCKET } from '@/lib/db';
-import { limited, ipOf, sniff, normCountry, normZodiac, normListening } from '@/lib/util';
+import { limited, ipOf, sniff, normCountry, normZodiac } from '@/lib/util';
 import { bodyTooLarge, sameOrigin } from '@/lib/security';
 
 export const runtime = 'nodejs';
@@ -27,21 +27,18 @@ function readCardDetails(lines: string[]) {
   const age = ageText.match(/\b(1[0-9]|[2-9][0-9]|100)\b/)?.[1]
     ?? allText.match(/\b(1[0-9]|[2-9][0-9]|100)\b/)?.[1]
     ?? '';
-  const listeningOptions = ['early morning', 'early evening', 'late night', 'afternoon', 'morning', 'evening', 'night'];
+  const listeningOptions = ['Early morning', 'Morning', 'Afternoon', 'Early evening', 'Evening', 'Night', 'Late night'];
   const listeningText = allText.toLowerCase().replace(/[^a-z\s]/g, ' ');
-  const listening = listeningOptions.find(option => new RegExp(`\\b${option}\\b`).test(listeningText));
+  const listening = listeningOptions.find(option => new RegExp(`\\b${option.toLowerCase()}\\b`).test(listeningText)) ?? null;
   // OCR boxes from the two lower columns can be returned out of visual order.
   // Only accept a month/year (or year) when the card actually mentions Spotify.
-  const joinedSpotify = /joined\s+spotify/i.test(allText)
-    ? allText.match(/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+20\d{2}\b/i)?.[0]
-      ?? allText.match(/\b20\d{2}\b/)?.[0]
-      ?? null
-    : null;
+  const joinedSpotify = allText.match(/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+20\d{2}\b/i)?.[0]
+    ?? (/joined\s+spotify/i.test(allText) ? allText.match(/\b20\d{2}\b/)?.[0] ?? null : null);
   return {
     country: normCountry(location),
     age: age ? Number(age) : null,
     zodiac: normZodiac(allText) ?? normZodiac(afterLabel(/star\s*sign|zodiac/i)),
-    listening: listening ?? normListening(afterLabel(/usually\s+listens|listening\s+peak/i)),
+    listening,
     joinedSpotify,
   };
 }

@@ -2,8 +2,8 @@ import { db } from './db';
 import { findMatch, Sub } from './matching';
 import { notifyMatchEmails } from './notify-match';
 type Row = Record<string, any>;
-const toSub = (r: Row): Sub => ({ id: r.id, birthYear: r.birth_year, country: r.country, ownZodiac: r.own_zodiac, ownListening: r.own_listening_time,
-  card: { country: r.extracted_card_country, age: r.extracted_card_age, zodiac: r.extracted_card_zodiac, listening: r.extracted_card_listening_time },
+const toSub = (r: Row): Sub => ({ id: r.id, birthYear: r.birth_year, country: r.country, ownZodiac: r.own_zodiac, ownListening: r.own_listening_time, ownSpotifyJoined: r.own_spotify_joined,
+  card: { country: r.extracted_card_country, age: r.extracted_card_age, zodiac: r.extracted_card_zodiac, listening: r.extracted_card_listening_time, joinedSpotify: r.extracted_card_joined_spotify },
   extractionConfidence: r.extraction_confidence, status: r.matching_status === 'needs_verification' ? 'pending' : r.matching_status });
 /** Server-side matching; also usable for reruns. */
 export async function runMatching(id: string) {

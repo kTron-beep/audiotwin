@@ -8,7 +8,7 @@ export const runtime = 'nodejs'; export const dynamic = 'force-dynamic';
 async function me(token: unknown) {
   if (typeof token !== 'string' || token.length < 40 || token.length > 64) return null;
   const { data } = await db().from('submissions')
-    .select('id,matching_status,uploaded_image_path,extracted_card_country,extracted_card_age,extracted_card_zodiac,extracted_card_listening_time,extracted_card_joined_spotify,created_at,country,birth_year,own_zodiac,own_listening_time')
+    .select('id,matching_status,uploaded_image_path,extracted_card_country,extracted_card_age,extracted_card_zodiac,extracted_card_listening_time,extracted_card_joined_spotify,created_at,country,birth_year,own_zodiac,own_listening_time,own_spotify_joined')
     .eq('private_access_token_hash', await hashToken(token)).neq('matching_status', 'deleted').maybeSingle();
   return data;
 }
@@ -23,17 +23,17 @@ export async function POST(req: Request) {
   const out: any = {
     status: s.matching_status, cardUrl: signed?.data?.signedUrl ?? null, createdAt: s.created_at,
     card: { country: s.extracted_card_country, age: s.extracted_card_age, zodiac: s.extracted_card_zodiac, listening: s.extracted_card_listening_time, joinedSpotify: s.extracted_card_joined_spotify },
-    viewer: { country: s.country, birthYear: s.birth_year, zodiac: s.own_zodiac, listening: s.own_listening_time },
+    viewer: { country: s.country, birthYear: s.birth_year, zodiac: s.own_zodiac, listening: s.own_listening_time, joinedSpotify: s.own_spotify_joined },
   };
   if (s.matching_status === 'matched') {
     const { data: m } = await sb.from('matches').select('submission_a_id,submission_b_id').eq('status', 'confirmed').or(`submission_a_id.eq.${s.id},submission_b_id.eq.${s.id}`).maybeSingle();
     const pid = m && (m.submission_a_id === s.id ? m.submission_b_id : m.submission_a_id);
     if (pid) await notifyMatchEmails(s.id, pid);
-    const { data: p } = pid ? await sb.from('submissions').select('country,birth_year,own_zodiac,own_listening_time,instagram_username,tiktok_username,snapchat_username,x_username').eq('id', pid).single() : { data: null };
+    const { data: p } = pid ? await sb.from('submissions').select('country,birth_year,own_zodiac,own_listening_time,own_spotify_joined,instagram_username,tiktok_username,snapchat_username,x_username').eq('id', pid).single() : { data: null };
     if (p) { const l: { name: string; user: string; url: string }[] = [];
       for (const [n, k, f] of [['Instagram', 'instagram', 'instagram_username'], ['TikTok', 'tiktok', 'tiktok_username'], ['X', 'x', 'x_username'], ['Snapchat', 'snapchat', 'snapchat_username']] as const)
         if (p[f]) l.push({ name: n, user: p[f], url: socialUrl(k, p[f]) });
-      out.partner = { country: p.country, birthYear: p.birth_year, zodiac: p.own_zodiac, listening: p.own_listening_time, socials: l }; }
+      out.partner = { country: p.country, birthYear: p.birth_year, zodiac: p.own_zodiac, listening: p.own_listening_time, joinedSpotify: p.own_spotify_joined, socials: l }; }
   }
   return NextResponse.json(out);
 }

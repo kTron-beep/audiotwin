@@ -8,6 +8,7 @@ create table submissions (
   match_email_claimed_at timestamptz,
   own_zodiac text,            -- optional, self-reported (enables zodiac verification)
   own_listening_time text,    -- optional, self-reported
+  own_spotify_joined text,    -- optional, self-reported month and year
   instagram_username text not null check (instagram_username ~ '^[A-Za-z0-9._]{1,30}$'),
   tiktok_username text, snapchat_username text, x_username text, other_socials jsonb,
   uploaded_image_path text,

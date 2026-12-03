@@ -1,7 +1,7 @@
 export type Sub = {
   id: string; birthYear: number; country: string;
-  ownZodiac?: string | null; ownListening?: string | null;
-  card: { country?: string | null; age?: number | null; zodiac?: string | null; listening?: string | null };
+  ownZodiac?: string | null; ownListening?: string | null; ownSpotifyJoined?: string | null;
+  card: { country?: string | null; age?: number | null; zodiac?: string | null; listening?: string | null; joinedSpotify?: string | null };
   extractionConfidence: number; status: string;
 };
 export const MIN_EXTRACTION = 0.7;
@@ -20,6 +20,7 @@ export function describes(viewer: Sub, target: Sub, year = new Date().getFullYea
   else return 0;
   if (c.zodiac && target.ownZodiac) { if (c.zodiac !== target.ownZodiac) return 0; score += 15; }
   if (c.listening && target.ownListening && c.listening === target.ownListening) score += 15;
+  if (c.joinedSpotify && target.ownSpotifyJoined) { if (c.joinedSpotify !== target.ownSpotifyJoined) return 0; score += 10; }
   return score;
 }
 export const pairScore = (a: Sub, b: Sub, y?: number) => Math.min(describes(a, b, y), describes(b, a, y));
