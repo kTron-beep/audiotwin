@@ -14,6 +14,7 @@ const countryCenters: Record<string, [number, number]> = {
 
 function SignalWorldMap({ signals }: { signals: { country: string; count: number }[] }) {
   const markers = signals.flatMap(signal => { const center = countryCenters[signal.country]; return center ? [{ ...signal, x: 37 + (center[0] + 180) / 360 * 1325, y: 75 + (80 - center[1]) / 140 * 600 }] : []; });
+  const unplaced = signals.filter(signal => !countryCenters[signal.country]);
   return <div className="signal-map">
     <div className="signal-map-heading"><div><span className="page-label">Anonymous signal map</span><small>Country-level activity · shown after 5+ searches</small></div><span className="signal-map-live"><i/> LIVE</span></div>
     <div className="signal-map-visual">
@@ -21,12 +22,25 @@ function SignalWorldMap({ signals }: { signals: { country: string; count: number
         <img className="world-map-image" src="/images/dottedworldmap.png" alt="" aria-hidden="true"/>
         <svg className="world-map-svg" viewBox="0 0 1366 768" role="img" aria-label={`World map with approximate country-center signals for ${markers.map(marker => marker.country).join(', ') || 'no countries yet'}.` }>
           <defs><radialGradient id="map-glow"><stop stopColor="#45f59a" stopOpacity=".72"/><stop offset="1" stopColor="#45f59a" stopOpacity="0"/></radialGradient></defs>
-          {markers.map((point, index) => <g key={point.country} className="map-signal" style={{'--signal-delay': `${index * 180}ms`} as React.CSSProperties}><title>{`${point.country}: ${format.format(point.count)} searches; approximate country center`}</title><circle cx={point.x} cy={point.y} r={Math.min(40, 17 + Math.sqrt(point.count) * 2.2)} fill="url(#map-glow)"/><circle className="map-pulse" cx={point.x} cy={point.y} r="10"/><circle className="map-dot" cx={point.x} cy={point.y} r="5"/></g>)}
+          {markers.map((point, index) => {
+            const label = `${point.country} · ${format.format(point.count)}`;
+            const width = Math.max(150, label.length * 18 + 22);
+            const right = point.x < 140 || (point.x < 1050 && index % 2 === 0);
+            const labelX = right ? Math.min(point.x + 15, 1366 - width - 8) : Math.max(point.x - width - 15, 8);
+            const labelY = Math.max(23, Math.min(744, point.y + ((index % 3) - 1) * 25));
+            return <g key={point.country} className="map-signal" style={{'--signal-delay': `${index * 180}ms`} as React.CSSProperties}>
+              <title>{`${point.country}: ${format.format(point.count)} searches; approximate country center`}</title>
+              <circle cx={point.x} cy={point.y} r={Math.min(40, 17 + Math.sqrt(point.count) * 2.2)} fill="url(#map-glow)"/><circle className="map-pulse" cx={point.x} cy={point.y} r="10"/><circle className="map-dot" cx={point.x} cy={point.y} r="5"/>
+              <line className="map-label-line" x1={point.x} y1={point.y} x2={right ? labelX : labelX + width} y2={labelY + 13}/>
+              <rect className="map-label-bg" x={labelX} y={labelY} width={width} height="27" rx="7"/>
+              <text className="map-label-text" x={labelX + 11} y={labelY + 24}>{label}</text>
+            </g>;
+          })}
         </svg>
       </div>
-      {signals.length > 0 && <div className="map-legend">{signals.map(signal => <span key={signal.country}><i/>{signal.country}<b>{format.format(signal.count)}</b></span>)}</div>}
-      {signals.length === 0 && <p className="map-empty">Signals appear here as more listeners join.</p>}
+      {markers.length === 0 && <p className="map-empty">Signals appear here as more listeners join.</p>}
     </div>
+    {unplaced.length > 0 && <p className="map-unplaced">Also active: {unplaced.map(signal => `${signal.country} (${format.format(signal.count)})`).join(' · ')}</p>}
     <p className="map-footnote">Dots mark approximate country centers, not individual people.</p>
   </div>;
 }
