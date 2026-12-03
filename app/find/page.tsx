@@ -40,6 +40,7 @@ export default function Find() {
   const [imageConsent, setImageConsent] = useState(false);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [ocrStatus, setOcrStatus] = useState('');
   const [err, setErr] = useState('');
   const ref = useRef<HTMLInputElement>(null);
   const set = (key: keyof Omit<Entry, 'card'>, value: string) => setF(old => ({ ...old, [key]: value }));
@@ -50,25 +51,46 @@ export default function Find() {
     if (!imageConsent) { setErr('Please agree to store the screenshot privately before uploading it.'); return; }
     setErr(''); setPath(null); setConfirmed(false); setF(old => ({...old,card:{...emptyCard}})); setBusy(true); setPreview(URL.createObjectURL(file));
     const fd = new FormData(); fd.append('file', file);
+    setOcrStatus('Loading the free OCR engine…');
+    let extracted: ReturnType<typeof readCardDetails> | null = null;
     try {
-      setErr('Reading the screenshot on this device…');
       const { createWorker } = await import('tesseract.js');
-      const worker = await createWorker('eng');
-      let extracted: ReturnType<typeof readCardDetails>;
+      const worker = await createWorker('eng', undefined, {
+        // Pin the worker and WASM assets. Explicit paths avoid relying on
+        // bundler URL inference in production builds.
+        workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',
+        corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.1.2',
+        langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int',
+        logger: ({ status }) => setOcrStatus(status === 'recognizing text' ? 'Reading text on this device…' : 'Preparing the OCR engine…'),
+      });
       try {
         const result = await worker.recognize(file);
         extracted = readCardDetails(result.data.text);
       } finally {
-        await worker.terminate();
+        await worker.terminate().catch(error => console.error('OCR worker cleanup failed', error));
       }
-      setF(old => ({ ...old, card: { ...old.card, ...extracted } }));
-      setErr(extracted.country && extracted.age ? 'Screenshot read on your device. Please check the prefilled fields.' : 'Some details were hard to read. Check the fields below and fill in anything missing.');
+    } catch (error) {
+      console.error('Browser OCR failed', error);
+    }
+
+    if (extracted) setF(old => ({ ...old, card: { ...old.card, ...extracted } }));
+
+    // Upload independently from OCR. Even when a browser blocks the worker or
+    // cannot download its model, the image can still be saved and typed in.
+    try {
       const r = await fetch('/api/extract', { method: 'POST', body: fd });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) { setErr(j.error ?? 'We could not read that image. You can enter the card details below.'); return; }
+      if (!r.ok) { setErr(j.error ?? 'The screenshot could not be saved. You can still enter the details manually.'); return; }
       setPath(j.path);
-    } catch { setErr('We could not read the screenshot on this device. Enter the card details below; the screenshot is optional.'); }
-    finally { setBusy(false); }
+      if (!extracted) setErr('Screenshot saved. Automatic reading could not start here, so please type the card details below.');
+      else if (!extracted.country || !extracted.age) setErr('Screenshot read on this device. Check the fields below and fill in anything missing.');
+      else setErr('Screenshot read on this device. Please check the prefilled fields.');
+    } catch {
+      setErr(extracted ? 'We read the card, but could not save the screenshot. Please check the fields below.' : 'Could not save the screenshot or start automatic reading. You can still enter the details manually.');
+    } finally {
+      setOcrStatus('');
+      setBusy(false);
+    }
   }
 
   async function submit() {
@@ -100,7 +122,7 @@ export default function Find() {
         <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e=>{const file=e.target.files?.[0];e.currentTarget.value='';void pick(file);}} />
       </div>
       <p className="field-hint" style={{marginTop:10}}>The screenshot is saved privately with your entry. <Link className="section-link" href="/privacy">Privacy details</Link>.</p>
-      {busy && <p className="page-label pulse" role="status" style={{marginTop:16}}>Reading your card…</p>}
+      {busy && <p className="page-label pulse" role="status" style={{marginTop:16}}>{ocrStatus || 'Saving your screenshot…'}</p>}
       <div style={{marginTop:24}}><div className="panel-top"><h3>Your twin’s card details {path && <span className="page-label" style={{marginLeft:8}}>Auto read · please check</span>}</h3><p>If you skipped the screenshot or recognition missed a field, fill it in from the card here.</p></div>
         <div className="form-grid">
           <label className="field"><span>Twin’s country</span><select value={f.card.country} onChange={e=>setCard('country',e.target.value)}><option value="">Select a country</option>{countries.map(c=><option key={c}>{c}</option>)}</select></label>
