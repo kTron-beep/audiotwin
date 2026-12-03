@@ -121,12 +121,18 @@ export default function AudienceStats() {
   const joinSentence = stats.joinedLast10Minutes === 1
     ? '1 person joined in the last 10 minutes. The signal is getting stronger.'
     : `${format.format(stats.joinedLast10Minutes)} people joined in the last 10 minutes. The signal is getting stronger.`;
+  const firstSignal = stats.latestSearch && stats.countrySignals.find(signal => signal.country === stats.latestSearch?.from)?.count === 1;
+  const searchActivity = firstSignal
+    ? `We received the first signal from ${stats.latestSearch!.from}! The search is on.`
+    : stats.latestSearch
+      ? `Search signal: someone in ${stats.latestSearch.from} is looking for a twin in ${stats.latestSearch.to}. Bounty: ${format.format(stats.latestSearch.bounty)} vibe points, just for fun.`
+      : 'A new twin search could light up the board next.';
   const milestone = [1000, 500, 250, 100, 50, 25, 10].find(value => stats.totalSearches >= value);
   const activity = [
     `${format.format(stats.totalVisitors)} curious listeners have tuned in.`,
     stats.joinedLast10Minutes ? joinSentence : 'A quiet moment on the dial. Your twin could be next.',
     stats.latestMatch ? `Twin signal: someone in ${stats.latestMatch.from} found their twin in ${stats.latestMatch.to}.` : 'The first twin story is still waiting to drop.',
-    stats.latestSearch ? `Search signal: someone in ${stats.latestSearch.from} is looking for a twin in ${stats.latestSearch.to}. Bounty: ${format.format(stats.latestSearch.bounty)} vibe points, just for fun.` : 'A new twin search could light up the board next.',
+    searchActivity,
     milestone ? `Milestone unlocked: ${format.format(milestone)} Audio Twin searches sent out.` : `${format.format(stats.totalSearches)} Audio Twin ${stats.totalSearches === 1 ? 'search has' : 'searches have'} been sent out.`,
   ];
   return <section className="page audience-section" aria-label="Audio Twin community activity">
