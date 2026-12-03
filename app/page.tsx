@@ -16,6 +16,7 @@ export default function Home() {
         <p className="lead">Somewhere out there, someone listens to music just like you. Share your Audio Twin card and let’s help you find each other.</p>
         <div className="hero-actions"><Link className="btn" href="/find">Find My Twin <span aria-hidden="true">→</span></Link><a className="btn btn-secondary" href="#how-it-works">How it works</a></div>
         <div className="trust-row"><span className="trust-pill">✓ Two way matching</span><span className="trust-pill">⌑ No random pairings</span><span className="trust-pill">♢ Private by design</span></div>
+        <a className="hero-support" href="https://www.paypal.com/ncp/payment/MVWXQ5JPTT7LJ" target="_blank" rel="noopener noreferrer"><span className="hero-support-icon" aria-hidden="true">♡</span><span className="hero-support-copy"><strong>Enjoying Audio Twin?</strong><small>Buy us a coffee · completely optional</small></span><span className="hero-support-arrow" aria-hidden="true">↗</span></a>
       </div>
       <div className="hero-art" aria-label="Two real Audio Twin cards, one for Uganda and one for The Gambia">
         <div className="hero-glow" />

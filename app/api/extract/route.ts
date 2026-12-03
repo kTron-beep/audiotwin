@@ -32,7 +32,9 @@ export async function POST(req: Request) {
   const buf = new Uint8Array(await f.arrayBuffer()); const ext = sniff(buf);
   if (!ext) return NextResponse.json({ error: 'Use a JPG, PNG or WebP image.' }, { status: 400 });
   const mimeType = `image/${ext === 'jpg' ? 'jpeg' : ext}`;
-  const model = process.env.GEMINI_MODEL ?? 'gemini-4-hydrogen';
+  // Use the stable Gemini API model by default. Preview/experimental models can
+  // be unavailable to newly-created API keys even when the key itself is valid.
+  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
   let p: any;
   try {
     const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
@@ -64,7 +66,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Gemini could not process the screenshot. Your twin card fields are ready below for manual entry.' }, { status: 502 });
     }
     const result = await response.json();
-    p = JSON.parse(result.output_text ?? '');
+    // Interactions returns generated content as output items. Accept its text
+    // parts directly and retain output_text compatibility for SDK/API variants.
+    const outputText = typeof result.output_text === 'string'
+      ? result.output_text
+      : Array.isArray(result.output)
+        ? result.output.flatMap((item: any) => Array.isArray(item.content) ? item.content : [])
+            .filter((part: any) => typeof part.text === 'string')
+            .map((part: any) => part.text)
+            .join('')
+        : '';
+    p = JSON.parse(outputText);
     if (!p || typeof p !== 'object' || Array.isArray(p)) throw new Error('Invalid extraction response');
   } catch (e) {
     console.error('Gemini extraction failed', (e as Error).message);
