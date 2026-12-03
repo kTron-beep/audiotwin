@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   if (!sameOrigin(req)) return NextResponse.json({ error: 'Request rejected.' }, { status: 403 });
   if (limited(ipOf(req), 'st', 60)) return NextResponse.json({ error: 'Slow down.' }, { status: 429 });
   if (bodyTooLarge(req, 2_000)) return NextResponse.json({ error: 'Request is too large.' }, { status: 413 });
-  const { token } = await req.json().catch(() => ({}));
+  const { token, retryEmail } = await req.json().catch(() => ({}));
   const s = await me(token); if (!s) return NextResponse.json({ error: 'Not found.' }, { status: 404 });
   const sb = db();
   const signed = s.uploaded_image_path ? await sb.storage.from(BUCKET).createSignedUrl(s.uploaded_image_path, 600) : null;
@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   if (s.matching_status === 'matched') {
     const { data: m } = await sb.from('matches').select('id,submission_a_id,submission_b_id,share_a_opt_in,share_b_opt_in').eq('status', 'confirmed').or(`submission_a_id.eq.${s.id},submission_b_id.eq.${s.id}`).maybeSingle();
     const pid = m && (m.submission_a_id === s.id ? m.submission_b_id : m.submission_a_id);
-    if (pid) await notifyMatchEmails(s.id, pid);
+    if (pid && retryEmail !== false) out.emailNotification = await notifyMatchEmails(s.id, pid);
     if (m) out.matchSharing = { matchId: m.id, youOptedIn: m.submission_a_id === s.id ? m.share_a_opt_in : m.share_b_opt_in, twinOptedIn: m.submission_a_id === s.id ? m.share_b_opt_in : m.share_a_opt_in, bothOptedIn: m.share_a_opt_in && m.share_b_opt_in };
     const { data: p } = pid ? await sb.from('submissions').select('country,birth_year,own_zodiac,own_listening_time,own_spotify_joined,uploaded_image_path,extracted_card_country,extracted_card_age,extracted_card_zodiac,extracted_card_listening_time,extracted_card_joined_spotify,instagram_username,tiktok_username,snapchat_username,x_username').eq('id', pid).single() : { data: null };
     const partnerCard = p?.uploaded_image_path ? await sb.storage.from(BUCKET).createSignedUrl(p.uploaded_image_path, 600) : null;

@@ -24,7 +24,7 @@ function SignalWorldMap({ signals }: { signals: { country: string; count: number
           <defs><radialGradient id="map-glow"><stop stopColor="#45f59a" stopOpacity=".72"/><stop offset="1" stopColor="#45f59a" stopOpacity="0"/></radialGradient></defs>
           {markers.map((point, index) => {
             const label = `${point.country} · ${format.format(point.count)}`;
-            const width = Math.max(150, label.length * 18 + 22);
+            const width = Math.max(92, label.length * 11 + 16);
             const right = point.x < 140 || (point.x < 1050 && index % 2 === 0);
             const labelX = right ? Math.min(point.x + 15, 1366 - width - 8) : Math.max(point.x - width - 15, 8);
             const labelY = Math.max(23, Math.min(744, point.y + ((index % 3) - 1) * 25));
@@ -32,8 +32,8 @@ function SignalWorldMap({ signals }: { signals: { country: string; count: number
               <title>{`${point.country}: ${format.format(point.count)} searches; approximate country center`}</title>
               <circle cx={point.x} cy={point.y} r={Math.min(40, 17 + Math.sqrt(point.count) * 2.2)} fill="url(#map-glow)"/><circle className="map-pulse" cx={point.x} cy={point.y} r="10"/><circle className="map-dot" cx={point.x} cy={point.y} r="5"/>
               <line className="map-label-line" x1={point.x} y1={point.y} x2={right ? labelX : labelX + width} y2={labelY + 13}/>
-              <rect className="map-label-bg" x={labelX} y={labelY} width={width} height="27" rx="7"/>
-              <text className="map-label-text" x={labelX + 11} y={labelY + 24}>{label}</text>
+              <rect className="map-label-bg" x={labelX} y={labelY} width={width} height="20" rx="6"/>
+              <text className="map-label-text" x={labelX + 8} y={labelY + 14}>{label}</text>
             </g>;
           })}
         </svg>

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 type Person = { country: string; age?: number; birthYear?: number; zodiac?: string | null; listening?: string | null; joinedSpotify?: string | null };
-type StatusData = { status: string; cardUrl: string | null; partnerCardUrl?: string | null; createdAt: string; card: Person; viewer: Person; partnerCard?: Person; matchSharing?: { matchId: string; youOptedIn: boolean; twinOptedIn: boolean; bothOptedIn: boolean }; partner?: Person & { socials: {name:string;user:string;url:string}[] } };
+type StatusData = { status: string; cardUrl: string | null; partnerCardUrl?: string | null; createdAt: string; card: Person; viewer: Person; partnerCard?: Person; emailNotification?: { optedIn: number; delivered: number; retryable: number; providerRejected: boolean; configurationMissing: boolean }; matchSharing?: { matchId: string; youOptedIn: boolean; twinOptedIn: boolean; bothOptedIn: boolean }; partner?: Person & { socials: {name:string;user:string;url:string}[] } };
 function Details({ person }: { person?: Person }) {
   if (!person) return null;
   const age = person.age ? ` · ${person.age}` : person.birthYear ? ` · born ${person.birthYear}` : '';
@@ -31,19 +31,20 @@ function Wave() { return <div className="status-wave" aria-hidden="true"><i clas
 export default function Status({ token }: { token: string }) {
   const [d, setD] = useState<StatusData | null>(null), [miss, setMiss] = useState(false), [gone, setGone] = useState(false), [copied, setCopied] = useState(false);
   const [celebrate, setCelebrate] = useState(false);
-  const call = (method: string) => fetch('/api/status', { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) });
+  const call = (method: string, retryEmail = true) => fetch('/api/status', { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, retryEmail }) });
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
-    const load = async (initial = false) => {
+    const load = async (initial = false, retryEmail = true) => {
       try {
-        const response = await call('POST');
+        const response = await call('POST', retryEmail);
         if (!response.ok) { if (initial && active) setMiss(true); return; }
         const next: StatusData = await response.json();
         if (!active) return;
         if (next.status === 'matched') setCelebrate(true);
-        setD(next);
-        if (next.status !== 'matched' || !next.partner || !next.matchSharing?.bothOptedIn) timer = setTimeout(() => void load(), 15000);
+        setD(current => ({ ...next, emailNotification: next.emailNotification ?? current?.emailNotification }));
+        const retryDelivery = (next.emailNotification?.retryable ?? 0) > 0;
+        if (next.status !== 'matched' || !next.partner || !next.matchSharing?.bothOptedIn || retryDelivery) timer = setTimeout(() => void load(false, retryDelivery), retryDelivery ? 25000 : 15000);
       } catch { if (initial && active) setMiss(true); }
     };
     void load(true);
@@ -81,6 +82,7 @@ export default function Status({ token }: { token: string }) {
         <p className="evidence-note">Country and age are the core checks. Zodiac and Spotify join date must agree when both are known; listening time is an extra clue.</p>
       </section>
       <div className="form-note" style={{marginTop:22}}>You both chose to share these details.</div>
+      {d.emailNotification && <p className="email-delivery-note" role="status">{d.emailNotification.configurationMissing ? 'Match email is not configured on the server yet.' : d.emailNotification.providerRejected ? 'The email service rejected this notification. Check the Resend API key and verified sender in Vercel.' : d.emailNotification.retryable > 0 ? 'Email delivery is delayed. We’ll retry automatically.' : d.emailNotification.optedIn === 0 ? 'Neither person added an email for match alerts.' : d.emailNotification.delivered >= d.emailNotification.optedIn ? `Resend accepted the match alert for ${d.emailNotification.optedIn === 1 ? 'one address' : 'both addresses'}. Check spam if it hasn’t arrived.` : 'Match alert is being sent.'}</p>}
       <section className="story-consent"><span className="page-label">Share your twin story</span><p>Publish only your country-to-country match. Names, cards, ages and socials stay private.</p><label><input type="checkbox" checked={Boolean(d.matchSharing?.youOptedIn)} onChange={event => void setStoryOptIn(event.target.checked)}/> I’m happy to share our anonymous story</label>{d.matchSharing?.bothOptedIn ? <div className="story-ready"><Link className="section-link" href={`/twin-story/${d.matchSharing.matchId}`}>View the public story →</Link><button className="text-button" onClick={() => void share()}>Share ↗</button></div> : d.matchSharing?.youOptedIn ? <small>Waiting for your twin to agree too.</small> : null}</section>
       {d.partner?.socials?.length ? <div style={{marginTop:22}}><h3>Your twin’s socials</h3><div className="social-list">{d.partner.socials.map(s=><a className="social-link" key={s.name} href={s.url} target="_blank" rel="noopener noreferrer">{s.name} · @{s.user} ↗</a>)}</div></div> : <p className="muted" style={{marginTop:22}}>Your twin hasn’t added a social handle yet.</p>}
       <button className="btn btn-secondary" onClick={share}>Share your match ↗</button></section>
