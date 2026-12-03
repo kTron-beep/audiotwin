@@ -1,14 +1,39 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { db, BUCKET } from '@/lib/db';
-import { limited, ipOf, sniff } from '@/lib/util';
+import { limited, ipOf, sniff, normCountry, normZodiac, normListening } from '@/lib/util';
 import { bodyTooLarge, sameOrigin } from '@/lib/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
 
-// OCR happens in the visitor's browser. This endpoint only validates and stores
-// the optional screenshot in the existing private Supabase bucket.
+function readCardDetails(lines: string[]) {
+  const clean = lines.map(line => line.replace(/[|_]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const afterLabel = (labels: RegExp) => {
+    for (let i = 0; i < clean.length; i++) {
+      const match = clean[i].match(labels);
+      if (!match) continue;
+      const rest = clean[i].slice(match.index! + match[0].length).replace(/^\s*[:\-–]?\s*/, '').trim();
+      if (rest && !/^(usually listens|joined spotify|listening peak|star sign|age|located close to)$/i.test(rest)) return rest;
+      if (clean[i + 1] && !/^(usually listens|joined spotify|listening peak|star sign|age|located close to)$/i.test(clean[i + 1])) return clean[i + 1];
+    }
+    return '';
+  };
+  const locationText = afterLabel(/located\s+(?:close|near)\s+to|country/i);
+  const location = locationText.match(/(?:^|,\s*)([A-Z][\p{L}' -]+,\s*[A-Z][\p{L}' -]+)/u)?.[1] ?? locationText;
+  const ageText = afterLabel(/\bage\b/i);
+  const age = ageText.match(/\b(1[0-9]|[2-9][0-9]|100)\b/)?.[1] ?? '';
+  return {
+    country: normCountry(location),
+    age: age ? Number(age) : null,
+    zodiac: normZodiac(afterLabel(/star\s*sign|zodiac/i)),
+    listening: normListening(afterLabel(/usually\s+listens|listening\s+peak/i)),
+  };
+}
+
+// OCR is run by the protected EasyOCR Python function. The image is then saved
+// to the existing private Supabase bucket, as before.
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return NextResponse.json({ error: 'Request rejected.' }, { status: 403 });
   if (limited(ipOf(req), 'x', 15)) return NextResponse.json({ error: 'Too many uploads, try later.' }, { status: 429 });
@@ -27,11 +52,32 @@ export async function POST(req: Request) {
   const extension = sniff(bytes);
   if (!extension) return NextResponse.json({ error: 'Use a JPG, PNG or WebP image.' }, { status: 400 });
   const contentType = `image/${extension === 'jpg' ? 'jpeg' : extension}`;
+
+  let card = { country: null as string | null, age: null as number | null, zodiac: null as string | null, listening: null as string | null };
+  let ocrSucceeded = false;
+  if (process.env.ADMIN_KEY) {
+    try {
+      const ocrUrl = new URL('/api/easyocr', req.url);
+      const ocrResponse = await fetch(ocrUrl, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${process.env.ADMIN_KEY}`, 'content-type': contentType },
+        body: Buffer.from(bytes),
+        signal: AbortSignal.timeout(240_000),
+      });
+      if (!ocrResponse.ok) throw new Error(`EasyOCR returned ${ocrResponse.status}`);
+      const result = await ocrResponse.json();
+      card = readCardDetails(Array.isArray(result.lines) ? result.lines.filter((line: unknown): line is string => typeof line === 'string') : []);
+      ocrSucceeded = true;
+    } catch (error) {
+      console.error('EasyOCR request failed', error instanceof Error ? error.message : 'unknown');
+    }
+  }
+
   const path = `${randomUUID()}.${extension}`;
   const { error } = await db().storage.from(BUCKET).upload(path, bytes, { contentType });
   if (error) {
     console.error('image upload', error.message);
     return NextResponse.json({ error: 'The screenshot could not be saved. Please try again or continue without it.' }, { status: 500 });
   }
-  return NextResponse.json({ path });
+  return NextResponse.json({ path, card, ocrSucceeded, needsManualReview: !card.country || card.age === null });
 }

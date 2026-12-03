@@ -30,9 +30,9 @@ export default function AudienceStats() {
   if (!stats) return null;
   return <section className="page audience-section" aria-label="Audio Twin community activity">
     <div className="audience-stats">
-      <div className="audience-intro"><span className="page-label"><i className="status-dot"/> The search is alive</span><p>Listeners are finding their way here.</p></div>
-      <div className="audience-metric"><strong>{format.format(stats.totalVisitors)}</strong><span>visitors overall</span><small>Approx. unique browsers or devices</small></div>
-      <div className="audience-metric audience-recent"><strong>{format.format(stats.joinedLast10Minutes)}</strong><span>joined in the last 10 minutes</span><small>Refreshes every 30 seconds</small></div>
+      <div className="audience-intro"><span className="page-label"><i className="status-dot"/> The search is alive</span></div>
+      <div className="audience-metric"><strong>{format.format(stats.totalVisitors)}</strong><span>visitors overall</span></div>
+      <div className="audience-metric audience-recent"><strong>{format.format(stats.joinedLast10Minutes)}</strong><span>joined · 10 min</span></div>
     </div>
   </section>;
 }
