@@ -3,12 +3,21 @@ import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { countries } from '@/lib/util';
 
-type Card = { country: string; age: string; zodiac: string; listening: string; joinedSpotify: string };
+type Card = { country: string; age: string; zodiac: string; listening: string; joinedSpotifyMonth: string; joinedSpotifyYear: string };
 type Entry = { card: Card; country: string; birthYear: string; ownZodiac: string; ownListening: string; email: string; instagram: string; tiktok: string; snapchat: string; x: string };
-const emptyCard: Card = { country: '', age: '', zodiac: '', listening: '', joinedSpotify: '' };
+const emptyCard: Card = { country: '', age: '', zodiac: '', listening: '', joinedSpotifyMonth: '', joinedSpotifyYear: '' };
 const emptyEntry: Entry = { card: emptyCard, country: '', birthYear: '', ownZodiac: '', ownListening: '', email: '', instagram: '', tiktok: '', snapchat: '', x: '' };
 const zodiacSigns = ['Aries','Taurus','Gemini','Cancer','Leo','Virgo','Libra','Scorpio','Sagittarius','Capricorn','Aquarius','Pisces'];
 const listeningTimes = ['Early morning','Morning','Afternoon','Early evening','Evening','Night','Late night'];
+const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const spotifyYears = Array.from({ length: 21 }, (_, i) => String(2006 + i));
+
+function spotifyDateParts(value?: string | null) {
+  const match = value?.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+(20\d{2})\b/i);
+  if (!match) return { joinedSpotifyMonth: '', joinedSpotifyYear: value?.match(/\b20\d{2}\b/)?.[0] ?? '' };
+  const month = months.find(m => m.toLowerCase().startsWith(match[1].slice(0, 3).toLowerCase())) ?? '';
+  return { joinedSpotifyMonth: month, joinedSpotifyYear: match[2] };
+}
 
 export default function Find() {
   const [step, setStep] = useState(1);
@@ -34,7 +43,7 @@ export default function Find() {
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { setErr(j.error ?? 'The screenshot could not be processed. You can still enter the details manually.'); return; }
       setPath(j.path);
-      if (j.card) setF(old => ({ ...old, card: { country: j.card.country ?? '', age: j.card.age == null ? '' : String(j.card.age), zodiac: j.card.zodiac ?? '', listening: j.card.listening ?? '', joinedSpotify: j.card.joinedSpotify ?? '' } }));
+      if (j.card) setF(old => ({ ...old, card: { country: j.card.country ?? '', age: j.card.age == null ? '' : String(j.card.age), zodiac: j.card.zodiac ?? '', listening: j.card.listening ?? '', ...spotifyDateParts(j.card.joinedSpotify) } }));
       if (!j.ocrSucceeded) {
         const message = j.ocrError === 'not_configured' ? 'OCR is not configured. Add ADMIN_KEY in Vercel, then redeploy.'
           : j.ocrError === 'http_404' ? 'EasyOCR was not included in this deployment. Check the Vercel build.'
@@ -55,7 +64,8 @@ export default function Find() {
   async function submit() {
     setErr(''); setBusy(true);
     try {
-      const r = await fetch('/api/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...f, path, confirmed, consent }) });
+      const joinedSpotify = f.card.joinedSpotifyMonth && f.card.joinedSpotifyYear ? `${f.card.joinedSpotifyMonth} ${f.card.joinedSpotifyYear}` : f.card.joinedSpotifyYear;
+      const r = await fetch('/api/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...f, card: { ...f.card, joinedSpotify }, path, confirmed, consent }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { setErr(j.error ?? 'Something went wrong. Please try again.'); return; }
       location.href = `/s/${j.token}`;
@@ -88,7 +98,10 @@ export default function Find() {
           <label className="field"><span>Twin’s age</span><input inputMode="numeric" placeholder="24" value={f.card.age} onChange={e=>setCard('age',e.target.value)}/></label>
           <label className="field"><span>Zodiac sign <small>(optional)</small></span><select value={f.card.zodiac} onChange={e=>setCard('zodiac',e.target.value)}><option value="">Select a sign</option>{zodiacSigns.map(z=><option key={z}>{z}</option>)}</select></label>
           <label className="field"><span>Peak listening time <small>(optional)</small></span><select value={f.card.listening} onChange={e=>setCard('listening',e.target.value)}><option value="">Select a time</option>{listeningTimes.map(t=><option key={t}>{t}</option>)}</select></label>
-          <label className="field"><span>Joined Spotify <small>(optional)</small></span><input maxLength={40} placeholder="April 2023" value={f.card.joinedSpotify} onChange={e=>setCard('joinedSpotify',e.target.value)}/></label>
+          <div className="field" style={{gridColumn:'1 / -1'}}><span>Joined Spotify <small>(optional)</small></span><div className="form-grid" style={{marginTop:0}}>
+            <label className="field"><span>Month</span><select value={f.card.joinedSpotifyMonth} onChange={e=>setCard('joinedSpotifyMonth',e.target.value)}><option value="">Select month</option>{months.map(m=><option key={m}>{m}</option>)}</select></label>
+            <label className="field"><span>Year</span><select value={f.card.joinedSpotifyYear} onChange={e=>setCard('joinedSpotifyYear',e.target.value)}><option value="">Select year</option>{spotifyYears.map(y=><option key={y}>{y}</option>)}</select></label>
+          </div></div>
         </div>
         <label className="check-row"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/><span>I’ve checked these details against my twin’s Audio Twin card.</span></label>
       </div>

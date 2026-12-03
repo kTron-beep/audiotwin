@@ -30,12 +30,19 @@ function readCardDetails(lines: string[]) {
   const listeningOptions = ['early morning', 'early evening', 'late night', 'afternoon', 'morning', 'evening', 'night'];
   const listeningText = allText.toLowerCase().replace(/[^a-z\s]/g, ' ');
   const listening = listeningOptions.find(option => new RegExp(`\\b${option}\\b`).test(listeningText));
+  // OCR boxes from the two lower columns can be returned out of visual order.
+  // Only accept a month/year (or year) when the card actually mentions Spotify.
+  const joinedSpotify = /joined\s+spotify/i.test(allText)
+    ? allText.match(/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+20\d{2}\b/i)?.[0]
+      ?? allText.match(/\b20\d{2}\b/)?.[0]
+      ?? null
+    : null;
   return {
     country: normCountry(location),
     age: age ? Number(age) : null,
     zodiac: normZodiac(allText) ?? normZodiac(afterLabel(/star\s*sign|zodiac/i)),
     listening: listening ?? normListening(afterLabel(/usually\s+listens|listening\s+peak/i)),
-    joinedSpotify: afterLabel(/joined\s+spotify/i).slice(0, 40) || null,
+    joinedSpotify,
   };
 }
 
@@ -60,7 +67,7 @@ export async function POST(req: Request) {
   if (!extension) return NextResponse.json({ error: 'Use a JPG, PNG or WebP image.' }, { status: 400 });
   const contentType = `image/${extension === 'jpg' ? 'jpeg' : extension}`;
 
-  let card = { country: null as string | null, age: null as number | null, zodiac: null as string | null, listening: null as string | null };
+  let card = { country: null as string | null, age: null as number | null, zodiac: null as string | null, listening: null as string | null, joinedSpotify: null as string | null };
   let ocrSucceeded = false;
   let ocrError: string | null = null;
   const internalKey = process.env.ADMIN_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
