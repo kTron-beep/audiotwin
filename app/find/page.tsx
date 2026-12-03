@@ -1,7 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import Link from 'next/link';
-import { countries } from '@/lib/util';
+import { countries, normCountry } from '@/lib/util';
 
 type Card = { country: string; age: string; zodiac: string; listening: string };
 type Entry = { card: Card; country: string; birthYear: string; ownZodiac: string; ownListening: string; email: string; instagram: string; tiktok: string; snapchat: string; x: string };
@@ -9,6 +9,27 @@ const emptyCard: Card = { country: '', age: '', zodiac: '', listening: '' };
 const emptyEntry: Entry = { card: emptyCard, country: '', birthYear: '', ownZodiac: '', ownListening: '', email: '', instagram: '', tiktok: '', snapchat: '', x: '' };
 const zodiacSigns = ['Aries','Taurus','Gemini','Cancer','Leo','Virgo','Libra','Scorpio','Sagittarius','Capricorn','Aquarius','Pisces'];
 const listeningTimes = ['Early morning','Morning','Afternoon','Early evening','Evening','Late night','Late nights'];
+
+function readCardDetails(text: string) {
+  const lines = text.split(/\r?\n/).map(line => line.replace(/[|_]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const afterLabel = (labels: RegExp) => {
+    for (let i = 0; i < lines.length; i++) {
+      const match = lines[i].match(labels);
+      if (!match) continue;
+      const rest = lines[i].slice(match.index! + match[0].length).replace(/^\s*[:\-–]?\s*/, '').trim();
+      if (rest && !/^(usually listens|joined spotify|listening peak|star sign|age|located close to)$/i.test(rest)) return rest;
+      if (lines[i + 1] && !/^(usually listens|joined spotify|listening peak|star sign|age|located close to)$/i.test(lines[i + 1])) return lines[i + 1];
+    }
+    return '';
+  };
+  const countryText = afterLabel(/located\s+(?:close|near)\s+to|country/i);
+  const location = countryText.match(/(?:^|,\s*)([A-Z][\p{L}' -]+,\s*[A-Z][\p{L}' -]+)/u)?.[1] ?? countryText;
+  const ageText = afterLabel(/\bage\b/i);
+  const age = ageText.match(/\b(1[0-9]|[2-9][0-9]|100)\b/)?.[1] ?? '';
+  const zodiac = afterLabel(/star\s*sign|zodiac/i);
+  const listening = afterLabel(/usually\s+listens|listening\s+peak/i);
+  return { country: normCountry(location) ?? '', age, zodiac, listening };
+}
 
 export default function Find() {
   const [step, setStep] = useState(1);
@@ -26,16 +47,27 @@ export default function Find() {
 
   async function pick(file?: File) {
     if (!file) return;
-    if (!imageConsent) { setErr('Please agree to Google Gemini processing the screenshot before uploading it.'); return; }
+    if (!imageConsent) { setErr('Please agree to store the screenshot privately before uploading it.'); return; }
     setErr(''); setPath(null); setConfirmed(false); setF(old => ({...old,card:{...emptyCard}})); setBusy(true); setPreview(URL.createObjectURL(file));
     const fd = new FormData(); fd.append('file', file);
     try {
+      setErr('Reading the screenshot on this device…');
+      const { createWorker } = await import('tesseract.js');
+      const worker = await createWorker('eng');
+      let extracted: ReturnType<typeof readCardDetails>;
+      try {
+        const result = await worker.recognize(file);
+        extracted = readCardDetails(result.data.text);
+      } finally {
+        await worker.terminate();
+      }
+      setF(old => ({ ...old, card: { ...old.card, ...extracted } }));
+      setErr(extracted.country && extracted.age ? 'Screenshot read on your device. Please check the prefilled fields.' : 'Some details were hard to read. Check the fields below and fill in anything missing.');
       const r = await fetch('/api/extract', { method: 'POST', body: fd });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { setErr(j.error ?? 'We could not read that image. You can enter the card details below.'); return; }
-      setPath(j.path); setF(old => ({ ...old, card: { country: j.card.country ?? '', age: j.card.age == null ? '' : String(j.card.age), zodiac: j.card.zodiac ?? '', listening: j.card.listening ?? '' } }));
-      if (j.needsManualReview) setErr('Gemini read only part of the card. Please fill in any blank twin-card fields below.');
-    } catch { setErr('Upload failed. Check your connection and try again, or enter the card details below.'); }
+      setPath(j.path);
+    } catch { setErr('We could not read the screenshot on this device. Enter the card details below; the screenshot is optional.'); }
     finally { setBusy(false); }
   }
 
@@ -53,23 +85,23 @@ export default function Find() {
   const validCard = Boolean(f.card.country && Number.isInteger(Number(f.card.age)) && Number(f.card.age) >= 10 && Number(f.card.age) <= 100);
   const validProfile = Boolean(f.country && Number.isInteger(Number(f.birthYear)) && Number(f.birthYear) >= new Date().getFullYear() - 100 && Number(f.birthYear) <= new Date().getFullYear() - 13);
   return <main className="page form-page">
-      <header className="form-head"><span className="page-label">Your search starts here</span><h1 style={{fontSize:'clamp(36px,5vw,52px)',marginTop:12}}>Let’s find your person.</h1><p className="lead" style={{margin:'0 auto'}}>First add your twin’s card, then your own details. Gemini can read the card screenshot, or you can type it in yourself.</p></header>
+      <header className="form-head"><span className="page-label">Your search starts here</span><h1 style={{fontSize:'clamp(36px,5vw,52px)',marginTop:12}}>Let’s find your person.</h1><p className="lead" style={{margin:'0 auto'}}>First add your twin’s card, then your own details. Free on-device text recognition can prefill the card, or you can type it in yourself.</p></header>
     <div className="stepper" aria-label={`Step ${step} of 3`}>
       {[['1',"Your twin’s card"],['2','Your details'],['3','Your socials']].map(([n,label],i)=><span key={n} style={{display:'contents'}}><span className={`step-chip ${step===i+1?'active':step>i+1?'done':''}`}><i>{step>i+1?'✓':n}</i>{label}</span>{i<2&&<span className="step-line"/>}</span>)}
     </div>
     {err && <p className="form-error" role="alert" style={{marginBottom:16}}>{err}{step===1&&<><br/><strong>You can continue: enter your twin’s country and age in the fields below. The screenshot is optional.</strong></>}</p>}
 
     {step===1 && <section className="form-panel">
-      <span className="page-label">Step 1 · Your twin’s card</span><div className="panel-top" style={{marginTop:12}}><h2>Add the card for the twin you’re looking for.</h2><p>This is the other person’s Audio Twin card, not your own. Upload their screenshot for Gemini to read, or type these details in manually below.</p></div>
-      <div className="form-note" style={{marginBottom:14}}>Google’s free Gemini API tier may use submitted content to improve Google products. If you’d rather not send a screenshot, skip the upload and enter the card details below.</div>
-      <label className="check-row" style={{marginBottom:14}}><input type="checkbox" checked={imageConsent} onChange={e=>setImageConsent(e.target.checked)}/><span>I agree to send this screenshot to Google Gemini for card reading and to store it privately with my entry.</span></label>
-      <div className="upload-zone" role="button" tabIndex={0} aria-disabled={!imageConsent} aria-label="Choose your twin’s Audio Twin screenshot" onClick={e=>{if(!imageConsent){setErr('Agree to screenshot processing above to upload an image.');return;}if(e.target!==ref.current)ref.current?.click();}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(imageConsent)ref.current?.click();else setErr('Agree to screenshot processing above to upload an image.');}}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(imageConsent)void pick(e.dataTransfer.files[0]);else setErr('Agree to screenshot processing above to upload an image.');}}>
+      <span className="page-label">Step 1 · Your twin’s card</span><div className="panel-top" style={{marginTop:12}}><h2>Add the card for the twin you’re looking for.</h2><p>This is the other person’s Audio Twin card, not your own. Upload their screenshot for on-device text recognition, or type these details in manually below.</p></div>
+      <div className="form-note" style={{marginBottom:14}}>Free OCR reads the image on your device, so it isn’t sent to an AI service. Text on stylized or blurry cards may need corrections. The optional screenshot is stored privately with your entry.</div>
+      <label className="check-row" style={{marginBottom:14}}><input type="checkbox" checked={imageConsent} onChange={e=>setImageConsent(e.target.checked)}/><span>I agree to store this screenshot privately with my entry. Reading happens on this device.</span></label>
+      <div className="upload-zone" role="button" tabIndex={0} aria-disabled={!imageConsent} aria-label="Choose your twin’s Audio Twin screenshot" onClick={e=>{if(!imageConsent){setErr('Agree to screenshot storage above to upload an image.');return;}if(e.target!==ref.current)ref.current?.click();}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(imageConsent)ref.current?.click();else setErr('Agree to screenshot storage above to upload an image.');}}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(imageConsent)void pick(e.dataTransfer.files[0]);else setErr('Agree to screenshot storage above to upload an image.');}}>
         {preview ? <div><img className="upload-preview" src={preview} alt="Selected Audio Twin screenshot"/><p className="small" style={{marginTop:10}}>Click to choose a different screenshot</p></div> : <div><span className="upload-icon" aria-hidden="true">↑</span><b>Drop your Audio Twin screenshot here</b><p className="small" style={{margin:'5px 0 0'}}>JPG, PNG or WebP · max 4 MB · image optional</p></div>}
         <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e=>{const file=e.target.files?.[0];e.currentTarget.value='';void pick(file);}} />
       </div>
       <p className="field-hint" style={{marginTop:10}}>The screenshot is saved privately with your entry. <Link className="section-link" href="/privacy">Privacy details</Link>.</p>
       {busy && <p className="page-label pulse" role="status" style={{marginTop:16}}>Reading your card…</p>}
-      <div style={{marginTop:24}}><div className="panel-top"><h3>Your twin’s card details {path && <span className="page-label" style={{marginLeft:8}}>Auto read · please check</span>}</h3><p>If you skipped the screenshot or Gemini missed a field, fill it in from the card here.</p></div>
+      <div style={{marginTop:24}}><div className="panel-top"><h3>Your twin’s card details {path && <span className="page-label" style={{marginLeft:8}}>Auto read · please check</span>}</h3><p>If you skipped the screenshot or recognition missed a field, fill it in from the card here.</p></div>
         <div className="form-grid">
           <label className="field"><span>Twin’s country</span><select value={f.card.country} onChange={e=>setCard('country',e.target.value)}><option value="">Select a country</option>{countries.map(c=><option key={c}>{c}</option>)}</select></label>
           <label className="field"><span>Twin’s age</span><input inputMode="numeric" placeholder="24" value={f.card.age} onChange={e=>setCard('age',e.target.value)}/></label>

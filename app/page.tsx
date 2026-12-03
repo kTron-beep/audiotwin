@@ -33,7 +33,7 @@ export default function Home() {
     <section id="how-it-works" className="page section">
       <div className="section-head"><span className="page-label">A little signal, a real connection</span><h2>Three steps to find your Audio Twin</h2><p className="lead">Your card gives us the clues. Matching only happens when both sides line up.</p></div>
       <div className="steps">
-        {[['01','Share your card','Upload a screenshot. Gemini reads the card details so you can check them, or enter them yourself.'],['02','Tell us about you','Add your country, birth year and the social handle you want to share if a reciprocal match is confirmed.'],['03','Find each other','We look for a genuine two way match. Both cards have to describe the other person.']].map(([n,t,b])=><article className="surface-card" key={n}><div className="step-num">{n}</div><h3>{t}</h3><p>{b}</p></article>)}
+        {[['01','Share your card','Upload a screenshot. Free on-device text recognition can prefill card details for you to check, or enter them yourself.'],['02','Tell us about you','Add your country, birth year and the social handle you want to share if a reciprocal match is confirmed.'],['03','Find each other','We look for a genuine two way match. Both cards have to describe the other person.']].map(([n,t,b])=><article className="surface-card" key={n}><div className="step-num">{n}</div><h3>{t}</h3><p>{b}</p></article>)}
       </div>
     </section>
 
