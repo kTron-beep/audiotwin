@@ -1,12 +1,38 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AudienceStatsData } from './visitor-tracker';
 
 const format = new Intl.NumberFormat('en');
 
+function LiveMetric({ value, label, detail, className = '', initialIncrement = 0 }: { value: number; label: string; detail?: string; className?: string; initialIncrement?: number }) {
+  const previous = useRef<number | null>(null);
+  const sequence = useRef(0);
+  const timer = useRef<number | null>(null);
+  const [floating, setFloating] = useState<{ amount: number; id: number } | null>(null);
+  useEffect(() => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    const old = previous.current;
+    previous.current = value;
+    const amount = Math.max(old === null ? 0 : value - old, initialIncrement);
+    if (amount <= 0) return;
+    sequence.current += 1;
+    setFloating({ amount, id: sequence.current });
+    timer.current = window.setTimeout(() => setFloating(null), 1500);
+  }, [value, initialIncrement]);
+  useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
+
+  return <div className={`audience-metric ${className}`}>
+    {floating && <b key={floating.id} className="audience-delta" aria-hidden="true">+{format.format(floating.amount)}</b>}
+    <strong key={value} className="audience-count">{format.format(value)}</strong>
+    <span>{label}</span>
+    {detail && <small>{detail}</small>}
+  </div>;
+}
+
 export default function AudienceStats() {
   const [stats, setStats] = useState<AudienceStatsData | null>(null);
+  const [activityIndex, setActivityIndex] = useState(0);
   useEffect(() => {
     let active = true;
     const update = async () => {
@@ -27,12 +53,27 @@ export default function AudienceStats() {
     };
   }, []);
 
+  useEffect(() => {
+    const interval = window.setInterval(() => setActivityIndex(index => (index + 1) % 3), 6500);
+    return () => window.clearInterval(interval);
+  }, []);
+
   if (!stats) return null;
+  const joinSentence = stats.joinedLast10Minutes === 1
+    ? '1 person joined in the last 10 minutes. The signal is getting stronger.'
+    : `${format.format(stats.joinedLast10Minutes)} people joined in the last 10 minutes. The signal is getting stronger.`;
+  const activity = [
+    `${format.format(stats.totalVisitors)} curious listeners have tuned in.`,
+    stats.joinedLast10Minutes ? joinSentence : 'A quiet moment on the dial. Your twin could be next.',
+    stats.latestMatch ? `Twin signal: someone in ${stats.latestMatch.from} found their twin in ${stats.latestMatch.to}.` : 'The first twin story is still waiting to drop.',
+  ];
   return <section className="page audience-section" aria-label="Audio Twin community activity">
     <div className="audience-stats">
       <div className="audience-intro"><span className="page-label"><i className="status-dot"/> The search is alive</span></div>
-      <div className="audience-metric"><strong>{format.format(stats.totalVisitors)}</strong><span>visitors overall</span></div>
-      <div className="audience-metric audience-recent"><strong>{format.format(stats.joinedLast10Minutes)}</strong><span>joined · 10 min</span></div>
+      <LiveMetric value={stats.totalVisitors} label="visitors overall" initialIncrement={stats.visitorIncrement ?? 0}/>
+      <LiveMetric value={stats.joinedLast10Minutes} label="joined · 10 min" className="audience-recent"/>
+      <LiveMetric value={stats.peopleMatched} label="people found their twin" detail={stats.latestMatch ? `Latest: ${stats.latestMatch.from} ↔ ${stats.latestMatch.to}` : 'The first match is waiting'} className="audience-match"/>
+      <div className="audience-live-line"><i aria-hidden="true"/><span key={activityIndex}>{activity[activityIndex]}</span><b>LIVE</b></div>
     </div>
   </section>;
 }

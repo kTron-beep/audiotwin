@@ -7,8 +7,8 @@ export default function Privacy() { return <main className="page article">
     <h2>2. Screenshots</h2><p>EasyOCR reads screenshots on our server. Images are stored privately in Supabase and can be deleted from your status page. Check OCR results for mistakes.</p>
     <h2>3. How we use data</h2><p>Only to find reciprocal matches. We don’t sell data or use it for ads.</p>
     <h2>4. Matching and email</h2><p>Handles are shared only after a confirmed match and mutual consent. Email is used only for match alerts; Resend delivers the message.</p>
-    <h2>5. Visitor counts</h2><p>A random cookie estimates unique visitors; we store a one-way hash, not your IP. Vercel may process IPs for hosting and rate limits. Clearing cookies or changing devices may count you again. No ads.</p>
-    <h2>6. Deletion</h2><p>Use your private status link to view or delete your entry, image, email, and handles. Lost your link? <a className="section-link" href="mailto:privacy@audiotwin.app">Contact us</a>.</p>
+    <h2>5. Cookies</h2><p>A random cookie estimates unique visitors; we store a one-way hash, not your IP. A separate secure, HttpOnly cookie keeps your private status link available through “My Audio Twin” on this browser for up to 400 days. Vercel may process IPs for hosting and rate limits. Clearing cookies or changing devices may count you again. No ads.</p>
+    <h2>6. Deletion</h2><p>Use your private status link to view or delete your entry, image, email, and handles. Deleting your entry also clears the saved status link. Lost your link? <a className="section-link" href="mailto:privacy@audiotwin.app">Contact us</a>.</p>
     <h2>7. Independent project</h2><p>Audio Twin is fan made and not affiliated with Spotify.</p>
   </section>
   <p style={{marginTop:24}}><Link className="btn" href="/find">Find My Twin</Link></p>

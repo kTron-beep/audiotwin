@@ -3,7 +3,13 @@
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 
-export type AudienceStatsData = { totalVisitors: number; joinedLast10Minutes: number };
+export type AudienceStatsData = {
+  totalVisitors: number;
+  joinedLast10Minutes: number;
+  peopleMatched: number;
+  latestMatch: { from: string; to: string } | null;
+  visitorIncrement?: number;
+};
 
 export default function VisitorTracker() {
   const pathname = usePathname();

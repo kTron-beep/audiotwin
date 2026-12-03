@@ -3,11 +3,28 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 type Person = { country: string; age?: number; birthYear?: number; zodiac?: string | null; listening?: string | null; joinedSpotify?: string | null };
-type StatusData = { status: string; cardUrl: string | null; createdAt: string; card: Person; viewer: Person; partner?: Person & { socials: {name:string;user:string;url:string}[] } };
+type StatusData = { status: string; cardUrl: string | null; partnerCardUrl?: string | null; createdAt: string; card: Person; viewer: Person; partnerCard?: Person; partner?: Person & { socials: {name:string;user:string;url:string}[] } };
 function Details({ person }: { person?: Person }) {
   if (!person) return null;
   const age = person.age ? ` · ${person.age}` : person.birthYear ? ` · born ${person.birthYear}` : '';
   return <><strong>{person.country}{age}</strong><span className="profile-fields">{[person.zodiac,person.listening,person.joinedSpotify && `Joined Spotify ${person.joinedSpotify}`].filter(Boolean).join(' · ')}</span></>;
+}
+function EvidenceDirection({ title, card, profile }: { title: string; card: Person; profile: Person }) {
+  const nowYear = new Date().getUTCFullYear();
+  const ageHigh = profile.birthYear ? nowYear - profile.birthYear : null;
+  const ageLow = ageHigh === null ? null : ageHigh - 1;
+  const ageMatches = card.age != null && ageHigh !== null && (card.age === ageHigh || card.age === ageLow);
+  const rows = [
+    { label: 'Country', cardValue: card.country, profileValue: profile.country, state: card.country && profile.country && card.country.toLowerCase() === profile.country.toLowerCase() ? 'match' : 'different' },
+    { label: 'Age', cardValue: card.age == null ? 'Not listed' : String(card.age), profileValue: profile.birthYear ? `${ageLow}–${ageHigh} this year` : 'Not shared', state: ageMatches ? 'match' : 'different' },
+    ...(card.zodiac || profile.zodiac ? [{ label: 'Zodiac', cardValue: card.zodiac || 'Not listed', profileValue: profile.zodiac || 'Not shared', state: card.zodiac && profile.zodiac ? card.zodiac === profile.zodiac ? 'match' : 'different' : 'partial' }] : []),
+    ...(card.listening || profile.listening ? [{ label: 'Listening time', cardValue: card.listening || 'Not listed', profileValue: profile.listening || 'Not shared', state: card.listening && profile.listening ? card.listening === profile.listening ? 'match' : 'partial' : 'partial' }] : []),
+    ...(card.joinedSpotify || profile.joinedSpotify ? [{ label: 'Joined Spotify', cardValue: card.joinedSpotify || 'Not listed', profileValue: profile.joinedSpotify || 'Not shared', state: card.joinedSpotify && profile.joinedSpotify ? card.joinedSpotify.toLowerCase() === profile.joinedSpotify.toLowerCase() ? 'match' : 'different' : 'partial' }] : []),
+  ];
+  return <article className="evidence-direction"><h3>{title}</h3><div className="evidence-rows">{rows.map(row=><div className="evidence-row" key={row.label}><span>{row.label}</span><strong>{row.cardValue} <i aria-hidden="true">→</i> {row.profileValue}</strong><b className={`evidence-state ${row.state}`} aria-label={row.state==='match'?'Confirmed':row.state==='partial'?'Not compared':'Does not match'}>{row.state==='match'?'✓':row.state==='partial'?'·':'!'}</b></div>)}</div></article>;
+}
+function MatchCard({ title, person, imageUrl }: { title: string; person: Person; imageUrl?: string | null }) {
+  return <figure className="evidence-card"><figcaption>{title}</figcaption>{imageUrl ? <img src={imageUrl} alt={title} loading="lazy"/> : <div className="evidence-card-fallback"><Details person={person}/></div>}</figure>;
 }
 function Wave() { return <div className="status-wave" aria-hidden="true"><i className="wave"/><i className="wave" style={{height:38}}/><i className="wave" style={{height:22}}/><i className="wave" style={{height:33}}/><i className="wave" style={{height:16}}/></div>; }
 
@@ -34,7 +51,8 @@ export default function Status({ token }: { token: string }) {
   }, [token]);
   async function del() { if (confirm('Delete your entry, card image and social handles permanently?')) { const r = await call('DELETE'); if (r.ok) setGone(true); } }
   async function share() {
-    const data = { title: 'Looking for my Audio Twin', text: 'Spotify gave me an Audio Twin card. Are you my match?', url: location.href };
+    const data = matched ? { title: 'I found my Audio Twin', text: 'We found each other through our Spotify cards. ✨', url: location.href }
+      : { title: 'Looking for my Audio Twin', text: 'Spotify gave me an Audio Twin card. Are you my match?', url: location.href };
     if (navigator.share) { try { await navigator.share(data); } catch { /* user cancelled */ } }
     else { await navigator.clipboard.writeText(`${data.text} ${data.url}`); setCopied(true); }
   }
@@ -45,11 +63,16 @@ export default function Status({ token }: { token: string }) {
   const date = new Date(d.createdAt).toLocaleDateString('en', {month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
   return <main className="page status-layout">
     {matched ? <>
-      <header className={`status-heading match-heading ${celebrate?'match-arrival':''}`}><div className="match-burst" aria-hidden="true"><span>♫</span>{Array.from({length:18},(_,i)=><i key={i} className={`confetti confetti-${i%6}`} style={{left:`${(i*37)%100}%`,animationDelay:`${(i%7)*70}ms`}}/>)}</div><span className="page-label"><i className="status-dot"/> It’s mutual</span><h1><span className="match-highlight">It’s a match!</span></h1><p className="lead">Your Wrapped twin is here.</p></header>
+      <header className={`status-heading match-heading ${celebrate?'match-arrival':''}`}><div className="match-burst" aria-hidden="true"><span>♫</span>{Array.from({length:32},(_,i)=><i key={i} className={`confetti confetti-${i%6}`} style={{left:`${(i*37)%100}%`,animationDelay:`${(i%9)*55}ms`}}/>)}</div><span className="page-label"><i className="status-dot"/> It’s mutual</span><h1><span className="match-highlight">It’s a match!</span></h1><p className="lead">Your Wrapped twin is here.</p></header>
       <section className="status-card reveal"><div className="status-pair">
         <article className="profile-tile"><span className="profile-kicker">You</span><Details person={d.viewer}/></article><Wave/>
         <article className="profile-tile"><span className="profile-kicker">Your Audio Twin</span><Details person={d.partner}/></article>
       </div>
+      <section className="match-evidence"><div className="match-evidence-heading"><span className="page-label">Two-way card check</span><h2>The details line up.</h2><p>Each card described the other person. Compare the card values with the details they shared.</p></div>
+        <div className="evidence-cards"><MatchCard title="Your twin’s card" person={d.card} imageUrl={d.cardUrl}/><MatchCard title="The card your twin used to find you" person={d.partnerCard ?? d.viewer} imageUrl={d.partnerCardUrl}/></div>
+        <div className="evidence-grid"><EvidenceDirection title="Your card → their details" card={d.card} profile={d.partner!}/><EvidenceDirection title="Their card → your details" card={d.partnerCard ?? { country: '' }} profile={d.viewer}/></div>
+        <p className="evidence-note">Country and age are the core checks. Zodiac and Spotify join date must agree when both are known; listening time is an extra clue.</p>
+      </section>
       <div className="form-note" style={{marginTop:22}}>You both chose to share these details.</div>
       {d.partner?.socials?.length ? <div style={{marginTop:22}}><h3>Your twin’s socials</h3><div className="social-list">{d.partner.socials.map(s=><a className="social-link" key={s.name} href={s.url} target="_blank" rel="noopener noreferrer">{s.name} · @{s.user} ↗</a>)}</div></div> : <p className="muted" style={{marginTop:22}}>Your twin hasn’t added a social handle yet.</p>}
       <button className="btn btn-secondary" onClick={share}>Share your match ↗</button></section>

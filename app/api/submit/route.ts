@@ -4,6 +4,7 @@ import { hashToken, newToken } from '@/lib/matching';
 import { runMatching } from '@/lib/runmatching';
 import { limited, ipOf, normCountry, normZodiac, normListening, normUser, USER_RE } from '@/lib/util';
 import { bodyTooLarge, sameOrigin } from '@/lib/security';
+import { STATUS_COOKIE, STATUS_COOKIE_OPTIONS } from '@/lib/status-cookie';
 export const runtime = 'nodejs'; export const dynamic = 'force-dynamic';
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s });
 export async function POST(req: Request) {
@@ -44,5 +45,7 @@ export async function POST(req: Request) {
     private_access_token_hash: await hashToken(token), consent_timestamp: new Date().toISOString() }).select('*').single();
   if (ins.error || !ins.data) { console.error('insert', ins.error?.message); return bad('Could not save your entry.', 500); }
   try { await runMatching(ins.data.id); } catch (e) { console.error('matching', (e as Error).message); }
-  return NextResponse.json({ token });
+  const response = NextResponse.json({ token });
+  response.cookies.set(STATUS_COOKIE, token, STATUS_COOKIE_OPTIONS);
+  return response;
 }

@@ -13,12 +13,28 @@ const noStore = { 'Cache-Control': 'no-store, max-age=0' };
 
 async function readStats() {
   const since = new Date(Date.now() - 10 * 60_000).toISOString();
-  const [visitors, joins] = await Promise.all([
+  const [visitors, joins, matches, latest] = await Promise.all([
     db().from('site_visitors').select('visitor_hash', { count: 'exact', head: true }),
     db().from('submissions').select('id', { count: 'exact', head: true }).gte('created_at', since),
+    db().from('matches').select('id', { count: 'exact', head: true }).eq('status', 'confirmed'),
+    db().from('matches').select('submission_a_id,submission_b_id,matched_at').eq('status', 'confirmed').order('matched_at', { ascending: false }).limit(1).maybeSingle(),
   ]);
-  if (visitors.error || joins.error) return null;
-  return { totalVisitors: visitors.count ?? 0, joinedLast10Minutes: joins.count ?? 0 };
+  if (visitors.error || joins.error || matches.error || latest.error) return null;
+  let latestMatch: { from: string; to: string } | null = null;
+  if (latest.data) {
+    const { data: people, error } = await db().from('submissions').select('id,country')
+      .in('id', [latest.data.submission_a_id, latest.data.submission_b_id]);
+    if (!error && people?.length === 2) latestMatch = {
+      from: people[0].country,
+      to: people[1].country,
+    };
+  }
+  return {
+    totalVisitors: visitors.count ?? 0,
+    joinedLast10Minutes: joins.count ?? 0,
+    peopleMatched: (matches.count ?? 0) * 2,
+    latestMatch,
+  };
 }
 
 function visitorId(req: Request) {
@@ -50,7 +66,7 @@ export async function POST(req: Request) {
   );
   const stats = error ? null : await readStats();
   const response = stats
-    ? NextResponse.json(stats, { headers: noStore })
+    ? NextResponse.json({ ...stats, visitorIncrement: existingId ? 0 : 1 }, { headers: noStore })
     : NextResponse.json({ error: 'Stats are temporarily unavailable.' }, { status: 503, headers: noStore });
 
   if (!existingId) {
