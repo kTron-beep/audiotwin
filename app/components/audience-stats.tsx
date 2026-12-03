@@ -15,6 +15,27 @@ const countryCenters: Record<string, [number, number]> = {
 function SignalWorldMap({ signals }: { signals: { country: string; count: number }[] }) {
   const markers = signals.flatMap(signal => { const center = countryCenters[signal.country]; return center ? [{ ...signal, x: 37 + (center[0] + 180) / 360 * 1325, y: 75 + (80 - center[1]) / 140 * 600 }] : []; });
   const unplaced = signals.filter(signal => !countryCenters[signal.country]);
+  const placements: { country: string; label: string; width: number; x: number; y: number; side: number }[] = [];
+  for (const point of markers) {
+    const label = `${point.country} · ${format.format(point.count)}`;
+    const width = Math.max(92, label.length * 11 + 16);
+    let best: (typeof placements)[number] & { score: number } | null = null;
+    for (const side of [1, -1]) for (const offset of [0, -28, 28, -56, 56, -84, 84]) {
+      const x = Math.max(8, Math.min(1366 - width - 8, side > 0 ? point.x + 15 : point.x - width - 15));
+      const y = Math.max(8, Math.min(740, point.y + offset - 10));
+      let score = Math.abs(offset) * 0.12;
+      for (const placed of placements) {
+        const overlapX = Math.max(0, Math.min(x + width, placed.x + placed.width) - Math.max(x, placed.x));
+        const overlapY = Math.max(0, Math.min(y + 20, placed.y + 20) - Math.max(y, placed.y));
+        score += overlapX * overlapY * 100;
+      }
+      for (const other of markers) {
+        if (other.country !== point.country && other.x >= x - 7 && other.x <= x + width + 7 && other.y >= y - 7 && other.y <= y + 27) score += 10000;
+      }
+      if (!best || score < best.score) best = { country: point.country, label, width, x, y, side, score };
+    }
+    if (best) placements.push(best);
+  }
   return <div className="signal-map">
     <div className="signal-map-heading"><div><span className="page-label">Anonymous signal map</span><small>Country-level activity · shown after 5+ searches</small></div><span className="signal-map-live"><i/> LIVE</span></div>
     <div className="signal-map-visual">
@@ -23,17 +44,13 @@ function SignalWorldMap({ signals }: { signals: { country: string; count: number
         <svg className="world-map-svg" viewBox="0 0 1366 768" role="img" aria-label={`World map with approximate country-center signals for ${markers.map(marker => marker.country).join(', ') || 'no countries yet'}.` }>
           <defs><radialGradient id="map-glow"><stop stopColor="#45f59a" stopOpacity=".72"/><stop offset="1" stopColor="#45f59a" stopOpacity="0"/></radialGradient></defs>
           {markers.map((point, index) => {
-            const label = `${point.country} · ${format.format(point.count)}`;
-            const width = Math.max(92, label.length * 11 + 16);
-            const right = point.x < 140 || (point.x < 1050 && index % 2 === 0);
-            const labelX = right ? Math.min(point.x + 15, 1366 - width - 8) : Math.max(point.x - width - 15, 8);
-            const labelY = Math.max(23, Math.min(744, point.y + ((index % 3) - 1) * 25));
+            const placement = placements.find(label => label.country === point.country)!;
             return <g key={point.country} className="map-signal" style={{'--signal-delay': `${index * 180}ms`} as React.CSSProperties}>
               <title>{`${point.country}: ${format.format(point.count)} searches; approximate country center`}</title>
               <circle cx={point.x} cy={point.y} r={Math.min(40, 17 + Math.sqrt(point.count) * 2.2)} fill="url(#map-glow)"/><circle className="map-pulse" cx={point.x} cy={point.y} r="10"/><circle className="map-dot" cx={point.x} cy={point.y} r="5"/>
-              <line className="map-label-line" x1={point.x} y1={point.y} x2={right ? labelX : labelX + width} y2={labelY + 13}/>
-              <rect className="map-label-bg" x={labelX} y={labelY} width={width} height="20" rx="6"/>
-              <text className="map-label-text" x={labelX + 8} y={labelY + 14}>{label}</text>
+              <line className="map-label-line" x1={point.x} y1={point.y} x2={placement.side > 0 ? placement.x : placement.x + placement.width} y2={placement.y + 10}/>
+              <rect className="map-label-bg" x={placement.x} y={placement.y} width={placement.width} height="20" rx="6"/>
+              <text className="map-label-text" x={placement.x + 8} y={placement.y + 14}>{placement.label}</text>
             </g>;
           })}
         </svg>
