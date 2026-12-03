@@ -35,7 +35,14 @@ export default function Find() {
       if (!r.ok) { setErr(j.error ?? 'The screenshot could not be processed. You can still enter the details manually.'); return; }
       setPath(j.path);
       if (j.card) setF(old => ({ ...old, card: { country: j.card.country ?? '', age: j.card.age == null ? '' : String(j.card.age), zodiac: j.card.zodiac ?? '', listening: j.card.listening ?? '' } }));
-      if (!j.ocrSucceeded) setErr('Screenshot saved, but automatic reading failed. Please enter the card details below.');
+      if (!j.ocrSucceeded) {
+        const message = j.ocrError === 'not_configured' ? 'OCR is not configured. Add ADMIN_KEY in Vercel, then redeploy.'
+          : j.ocrError === 'http_404' ? 'EasyOCR was not included in this deployment. Check the Vercel build.'
+            : j.ocrError === 'http_401' ? 'EasyOCR authentication failed. Redeploy so both functions share the latest environment settings.'
+              : j.ocrError === 'timeout' ? 'EasyOCR timed out while starting. Try again in a moment.'
+                : 'EasyOCR could not start. Check the Vercel function logs.';
+        setErr(`Screenshot saved. ${message} Manual entry is below.`);
+      }
       else if (j.needsManualReview) setErr('EasyOCR read part of the card. Check the fields below and fill in anything missing.');
       else setErr('EasyOCR read the card. Please check the prefilled fields.');
     } catch {

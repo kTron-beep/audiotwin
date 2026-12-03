@@ -55,23 +55,29 @@ export async function POST(req: Request) {
 
   let card = { country: null as string | null, age: null as number | null, zodiac: null as string | null, listening: null as string | null };
   let ocrSucceeded = false;
-  if (process.env.ADMIN_KEY) {
+  let ocrError: string | null = null;
+  const internalKey = process.env.ADMIN_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (internalKey) {
     try {
       const ocrUrl = new URL('/api/easyocr', req.url);
       const ocrResponse = await fetch(ocrUrl, {
         method: 'POST',
-        headers: { authorization: `Bearer ${process.env.ADMIN_KEY}`, 'content-type': contentType },
+        headers: { authorization: `Bearer ${internalKey}`, 'content-type': contentType },
         body: Buffer.from(bytes),
         signal: AbortSignal.timeout(240_000),
       });
-      if (!ocrResponse.ok) throw new Error(`EasyOCR returned ${ocrResponse.status}`);
+      if (!ocrResponse.ok) {
+        ocrError = `http_${ocrResponse.status}`;
+        throw new Error(`EasyOCR returned ${ocrResponse.status}`);
+      }
       const result = await ocrResponse.json();
       card = readCardDetails(Array.isArray(result.lines) ? result.lines.filter((line: unknown): line is string => typeof line === 'string') : []);
       ocrSucceeded = true;
     } catch (error) {
+      if (!ocrError) ocrError = error instanceof DOMException && error.name === 'TimeoutError' ? 'timeout' : 'request_failed';
       console.error('EasyOCR request failed', error instanceof Error ? error.message : 'unknown');
     }
-  }
+  } else ocrError = 'not_configured';
 
   const path = `${randomUUID()}.${extension}`;
   const { error } = await db().storage.from(BUCKET).upload(path, bytes, { contentType });
@@ -79,5 +85,5 @@ export async function POST(req: Request) {
     console.error('image upload', error.message);
     return NextResponse.json({ error: 'The screenshot could not be saved. Please try again or continue without it.' }, { status: 500 });
   }
-  return NextResponse.json({ path, card, ocrSucceeded, needsManualReview: !card.country || card.age === null });
+  return NextResponse.json({ path, card, ocrSucceeded, ocrError, needsManualReview: !card.country || card.age === null });
 }

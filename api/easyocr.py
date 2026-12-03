@@ -35,7 +35,7 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        secret = os.environ.get("ADMIN_KEY", "")
+        secret = os.environ.get("ADMIN_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
         authorization = self.headers.get("Authorization", "")
         expected = f"Bearer {secret}"
         if not secret or not hmac.compare_digest(authorization, expected):
