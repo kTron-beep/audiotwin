@@ -44,7 +44,7 @@ async function readStats() {
     joinedLast10Minutes: joins.count ?? 0,
     peopleMatched: (matches.count ?? 0) * 2,
     totalSearches: submissions.count ?? 0,
-    countrySignals: (countrySignals.data ?? []).slice(0, 8).map((row: { country: string; search_count: number }) => ({ country: row.country, count: Number(row.search_count) })),
+    countrySignals: (countrySignals.data ?? []).map((row: { country: string; search_count: number }) => ({ country: row.country, count: Number(row.search_count) })),
     latestMatch,
     latestSearch: searchSignal,
   };
